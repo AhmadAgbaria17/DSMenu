@@ -6,7 +6,7 @@ import { Sheet } from '@/components/shared/sheet';
 import { serviceTypes } from '@/types/domain';
 import { SERVICE_COOLDOWN_MS } from '@/lib/service-flow';
 import type { CustomerServiceSnapshot, ServiceType } from '@/types/service-calls';
-const icons = { WAITER: '🔔', BILL: '💳', HELP: '?' };
+const icons = { WAITER: '🔔', BILL: '💳' };
 export function ServiceActions() {
   const { ready, apiPath, serviceRevision, realtimeState } = useOrders();
   const t = useTranslations('Service');

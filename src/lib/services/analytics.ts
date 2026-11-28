@@ -1,7 +1,8 @@
+import { requireOrderingStaff } from '@/lib/ordering-entitlement';
 import 'server-only';
 import { Types } from 'mongoose';
 import { Order, TableSession, ServiceCall, Table } from '@/models';
-import { requireStaffApi, StaffApiError } from '@/lib/staff-http';
+import { StaffApiError } from '@/lib/staff-http';
 import { analyticsQuery, analyticsRange } from '@/lib/analytics-range';
 import { elapsed, timingGroup, orderFacets, summaryGroup } from '@/lib/analytics-pipelines';
 import type { AnalyticsDto, AnalyticsSummary, TimingMetric } from '@/types/analytics';
@@ -23,7 +24,7 @@ function summary(row?: RawSummary, orderedTables = 0): AnalyticsSummary {
   return { orders: values.orders, completedOrders: values.completedOrders, cancelledOrders: values.cancelledOrders, completedValue: values.completedValue, orderedTables, averageOrderValue: values.completedOrders ? Math.round(values.completedValue / values.completedOrders) : null };
 }
 async function context(input: unknown) {
-  const staff = await requireStaffApi(); const parsed = analyticsQuery.safeParse(input);
+  const staff = await requireOrderingStaff(); const parsed = analyticsQuery.safeParse(input);
   if (!parsed.success) throw new StaffApiError('INVALID_REQUEST', 400);
   const now = new Date(); const range = analyticsRange(parsed.data.range, now);
   // Mongoose does not cast IDs in aggregation pipelines.

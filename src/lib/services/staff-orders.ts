@@ -1,7 +1,9 @@
+import { requireOrderingStaff, lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import 'server-only';
+import mongoose from 'mongoose';
 import { Order, Table, KitchenPrintState, Restaurant } from '@/models';
 import { kitchenUnit, kitchenUnitKey } from '@/lib/kitchen-print';
-import { requireStaffApi, StaffApiError } from '@/lib/staff-http';
+import { StaffApiError } from '@/lib/staff-http';
 import { unfinishedOrderStatuses, canTransition, statusChangeSchema } from '@/lib/order-flow';
 import { objectIdSchema } from '@/lib/validators/common';
 import { orderDto } from '@/lib/order-dto';
@@ -10,7 +12,7 @@ import { restaurantChannel } from '@/lib/realtime-channels';
 import type { LiveOrdersSnapshot } from '@/types/live-orders';
 
 export async function getRestaurantOrders(): Promise<LiveOrdersSnapshot> {
-  const staff = await requireStaffApi();
+  const staff = await requireOrderingStaff();
   const restaurant = await Restaurant.findById(staff.restaurantId).select('kitchenPrintingEnabled').lean().orFail();
   const scope = { restaurantId: staff.restaurantId };
   const [active, history] = await Promise.all([
@@ -25,7 +27,7 @@ export async function getRestaurantOrders(): Promise<LiveOrdersSnapshot> {
   return { kitchenPrintingEnabled: restaurant.kitchenPrintingEnabled !== false, fetchedAt: new Date().toISOString(), realtime: realtimeConfig(restaurantChannel(staff.restaurantId)), orders: all.map(order => ({ ...orderDto(order), kitchenPrint: printStates.get(kitchenUnitKey(kitchenUnit({ id: String(order._id), preparationBatchId: order.preparationBatchId ? String(order.preparationBatchId) : undefined }))) ?? { count: 0, printedAt: null }, ...(order.tableId ? { tableId: String(order.tableId) } : {}), ...(order.preparationBatchId ? { preparationBatchId: String(order.preparationBatchId) } : {}), tableNumber: numbers.get(String(order.tableId)) ?? null, tableSessionId: order.tableSessionId ? String(order.tableSessionId) : null, ...(order.fulfillmentType === 'TAKEAWAY' ? { takeawaySessionId: String(order.takeawaySessionId), customerName: order.customerName ?? '', customerPhone: order.customerPhone ?? '' } : {}), updatedAt: order.updatedAt.toISOString(), notes: order.notes })) };
 }
 export async function updateOrderStatus(id: string, payload: unknown) {
-  const staff = await requireStaffApi();
+  const staff = await requireOrderingStaff();
   const parsed = statusChangeSchema.safeParse(payload);
   if (!objectIdSchema.safeParse(id).success || !parsed.success) throw new StaffApiError('INVALID_REQUEST', 400);
   const { expectedStatus, status } = parsed.data;
@@ -33,7 +35,10 @@ export async function updateOrderStatus(id: string, payload: unknown) {
   const scope = { _id: id, restaurantId: staff.restaurantId };
   const timestamps = { ACCEPTED: 'acceptedAt', PREPARING: 'preparingAt', READY: 'readyAt', SERVED: 'servedAt', CANCELLED: 'cancelledAt' } as const;
   const stamp = status === 'NEW' ? {} : { [timestamps[status]]: new Date() };
-  const order = await Order.findOneAndUpdate({ ...scope, status: expectedStatus, preparationBatchId: { $exists: false } }, { $set: { status, ...stamp } }, { returnDocument: 'after', runValidators: true }).lean();
+  const order = await mongoose.connection.transaction(async session => {
+    await lockOrderingRestaurant(staff.restaurantId, session, true);
+    return Order.findOneAndUpdate({ ...scope, status: expectedStatus, preparationBatchId: { $exists: false } }, { $set: { status, ...stamp } }, { session, returnDocument: 'after', runValidators: true }).lean();
+  });
   if (!order) {
     if (!await Order.exists(scope)) throw new StaffApiError('NOT_FOUND', 404);
     throw new StaffApiError('CONFLICT', 409);

@@ -28,10 +28,12 @@ export async function runServiceHttpChecks(base: string, fixture: StaffFixture) 
   const event = realtimeTest.events.at(-1)!;
   assert.equal(event.name, 'serviceCall.created'); assert.deepEqual(JSON.parse(event.data), { version: 1 });
   assert.ok(event.committed.some(item => item.id === waiter.id && item.status === 'PENDING'));
-  const bill = await (await post(endpoint, { type: 'BILL' }, cookie)).json() as { call: ServiceCallDto };
   realtimeTest.failNext = true;
-  const helpResponse = await post(endpoint, { type: 'HELP' }, cookie); assert.equal(helpResponse.status, 200);
-  const help = await helpResponse.json() as { call: ServiceCallDto };
+  const bill = await (await post(endpoint, { type: 'BILL' }, cookie)).json() as { call: ServiceCallDto };
+  assert.equal((await post(endpoint, { type: 'HELP' }, cookie)).status, 400);
+  const legacyVisit = await TableSession.findById(visitId).orFail();
+  const legacy = await ServiceCall.create({ restaurantId: legacyVisit.restaurantId, tableId: legacyVisit.tableId, tableSessionId: legacyVisit._id, type: 'HELP' });
+  const help = { call: { id: String(legacy._id) } };
   assert.equal(await ServiceCall.countDocuments({ tableSessionId: visitId, status: 'PENDING' }), 3);
   const update = (id: string, expectedStatus: string, status: string) => staff.request(`/api/dashboard/service-calls/${id}`, { method: 'PATCH', headers: { Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedStatus, status }) });
   assert.equal((await update(waiter.id, 'PENDING', 'ACKNOWLEDGED')).status, 200);
@@ -62,7 +64,7 @@ export async function runServiceHttpChecks(base: string, fixture: StaffFixture) 
   assert.equal(snapshot.calls.some(call => call.id === String(foreign._id)), false);
   assert.equal(snapshot.calls.find(call => call.id === waiter.id)?.status, 'RESOLVED');
   const own = await (await fetch(`${base}${endpoint}`, { headers: { cookie } })).json() as { calls: ServiceCallDto[] };
-  assert.equal(own.calls.length, 3); assert.equal(own.calls.some(call => call.id === String(foreign._id)), false);
+  assert.equal(own.calls.length, 2); assert.equal(own.calls.some(call => call.id === String(foreign._id)), false);
   await TableSession.updateOne({ _id: visitId }, { $set: { status: 'CLOSED', closedAt: new Date() } });
   const notices = realtimeTest.events.length;
   assert.equal((await post(endpoint, { type: 'WAITER' }, cookie)).status, 409);

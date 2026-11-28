@@ -1,4 +1,6 @@
 import 'server-only';
+import mongoose from 'mongoose';
+import { requireCustomerOrdering, lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import type { ClientSession, Types } from 'mongoose';
 import { Restaurant, TakeawaySession } from '@/models';
 import { connectMongo } from '@/lib/mongodb';
@@ -10,8 +12,9 @@ import { requireTakeawayIndexes } from '@/lib/order-indexes';
 export async function resolveTakeaway(slug: string, transaction: ClientSession | null = null) {
   if (!slugSchema.safeParse(slug).success) throw new CustomerRequestError('INVALID_REQUEST');
   await connectMongo();
-  const restaurant = await Restaurant.findOne({ slug, isActive: true }).select('_id slug currency').session(transaction).lean();
+  const restaurant = await Restaurant.findOne({ slug, isActive: true }).select('_id slug currency plan').session(transaction).lean();
   if (!restaurant) throw new CustomerRequestError('TABLE_UNAVAILABLE', 404);
+  requireCustomerOrdering(restaurant.plan);
   return restaurant;
 }
 export function takeawayCredential(restaurantId: Types.ObjectId, token?: string) {
@@ -35,6 +38,10 @@ export async function establishTakeaway(slug: string, token: string | undefined,
     catch (error) { if (!(error instanceof CustomerRequestError)) throw error; }
   }
   const newToken = newCustomerToken(); const expiresAt = new Date(Date.now() + CREDENTIAL_LIFETIME_SECONDS * 1000);
-  const visit = await TakeawaySession.create({ restaurantId: restaurant._id, ...parsed.data, tokenHash: tokenHash(newToken)!, expiresAt });
+  const visit = await mongoose.connection.transaction(async session => {
+    await lockOrderingRestaurant(restaurant._id, session);
+    const [created] = await TakeawaySession.create([{ restaurantId: restaurant._id, ...parsed.data, tokenHash: tokenHash(newToken)!, expiresAt }], { session });
+    return created;
+  });
   return { visitId: String(visit._id), newToken, expiresAt };
 }

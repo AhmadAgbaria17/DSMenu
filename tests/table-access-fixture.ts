@@ -29,7 +29,10 @@ export async function enterTableFixture(page: Page) {
   if (!response.ok()) return; // Existing invalid-table tests keep their assertions.
   const state = await response.json() as TableAccessState;
   if (state.mode === 'AUTHORIZED') return;
-  if (state.mode === 'OPEN') { await expect(page.getByTestId('my-order-button')).toBeEnabled(); return; }
+  if (state.mode === 'OPEN') {
+    await expect.poll(async () => (await (await page.request.get(`${url.origin}/api/r/${slug}/tables/${table}/session`)).json()).mode).toBe('AUTHORIZED');
+    await expect(page.getByTestId('table-access-gate')).toHaveCount(0); return;
+  }
   await expect(page.getByTestId('table-access-gate')).toBeVisible();
   await page.getByTestId('table-code-input').fill(fixtureTableCode);
   await page.getByTestId('table-code-submit').click();

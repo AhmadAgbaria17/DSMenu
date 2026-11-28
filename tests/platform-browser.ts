@@ -16,6 +16,7 @@ export async function runPlatformBrowserChecks(base: string, fixture: { email: s
     await page.getByRole('link', { name: 'Create restaurant', exact: true }).click();
     await page.getByLabel('Restaurant name', { exact: true }).fill('Browser Salt Test'); await page.getByLabel('Slug', { exact: true }).fill('browser-salt-test');
     await page.getByLabel('Owner name', { exact: true }).fill('Browser Owner'); await page.getByLabel('Owner email', { exact: true }).fill('owner@browser-salt-test.local'); await page.getByLabel('Temporary password', { exact: true }).fill(fixture.password);
+    await page.locator('input[name=plan][value=ORDERING]').check();
     await page.getByRole('button', { name: 'Create', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Restaurant and owner created successfully');
     await expect(page.locator('input[type=password]')).toHaveCount(0);
     const restaurant = await Restaurant.findOne({ slug: 'browser-salt-test' }).orFail(); const owner = await User.findOne({ restaurantId: restaurant._id }).orFail(); assert.equal(owner.role, 'OWNER');

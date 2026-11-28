@@ -1,5 +1,6 @@
 import { optionGroupsSchema, sortedGroups } from '@/lib/product-options';
 import 'server-only';
+import { canUseOrdering } from '@/lib/plans';
 import { connectMongo } from '@/lib/mongodb';
 import { Restaurant, Table, Category, Product } from '@/models';
 import { slugSchema, tableQuerySchema } from '@/lib/validators/common';
@@ -17,7 +18,7 @@ export async function getPublicRestaurant(slug: string, tableQuery: string | str
   await connectMongo();
   // Only explicitly public fields leave this service. Every child query uses this tenant.
   const restaurant = await Restaurant.findOne({ slug: parsed.data, isActive: true })
-    .select('name slug description logo coverImage currency primaryColor secondaryColor hideUnavailableProducts phone whatsapp address googleMapsUrl instagramUrl').lean();
+    .select('plan name slug description logo coverImage currency primaryColor secondaryColor hideUnavailableProducts phone whatsapp address googleMapsUrl instagramUrl').lean();
   if (!restaurant) return null;
   const restaurantId = restaurant._id;
   const [tables, categories] = await Promise.all([
@@ -34,6 +35,7 @@ export async function getPublicRestaurant(slug: string, tableQuery: string | str
   const publicTables = tables.map(item => ({ id: String(item._id), tableNumber: item.tableNumber, label: item.label ?? '' }));
   return {
     restaurant: {
+      orderingEnabled: canUseOrdering(restaurant.plan),
       id: String(restaurant._id), slug: restaurant.slug, name: restaurant.name,
       description: restaurant.description, currency: restaurant.currency,
       logo: publicImage(restaurant.logo), coverImage: publicImage(restaurant.coverImage),

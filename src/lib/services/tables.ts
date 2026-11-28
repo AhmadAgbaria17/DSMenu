@@ -1,4 +1,6 @@
 import 'server-only';
+import { canUseOrdering } from '@/lib/plans';
+import { requireOrderingStaff, lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import { closeEmptyTableSessions } from './empty-table-sessions';
 import mongoose from 'mongoose';
 import { Table, TableSession, Order, ServiceCall, Restaurant } from '@/models';
@@ -17,9 +19,9 @@ export async function getManagedTables(): Promise<TableSnapshot> {
   const staff = await requireStaffApi(); const scope = { restaurantId: staff.restaurantId };
   await closeEmptyTableSessions(scope);
   const [restaurant, tables, visits, orders, calls] = await Promise.all([
-    Restaurant.findById(staff.restaurantId).select('name slug logo').lean().orFail(),
+    Restaurant.findById(staff.restaurantId).select('name slug logo plan').lean().orFail(),
     Table.find(scope).sort({ tableNumber: 1 }).lean(),
-    TableSession.find({ ...scope, status: 'ACTIVE' }).select('_id tableId createdAt accessCodeRequired +accessCode').lean(),
+    TableSession.find({ ...scope, mode: { $ne: 'MENU_ONLY' }, status: 'ACTIVE' }).select('_id tableId createdAt accessCodeRequired +accessCode').lean(),
     Order.find({ ...scope, status: { $in: unfinishedOrderStatuses } }).select('tableSessionId').lean(),
     ServiceCall.find({ ...scope, status: { $in: ['PENDING', 'ACKNOWLEDGED'] } }).select('tableSessionId').lean(),
   ]);
@@ -31,7 +33,7 @@ export async function getManagedTables(): Promise<TableSnapshot> {
   const orderCounts = count(orders); const callCounts = count(calls);
   const byTable = new Map(visits.map(v => [String(v.tableId), v]));
   return { restaurant: { name: restaurant.name, slug: restaurant.slug, logo: restaurant.logo?.url ?? null }, tables: tables.map(table => {
-    const visit = byTable.get(String(table._id)); const id = visit ? String(visit._id) : '';
+    const visit = canUseOrdering(restaurant.plan) ? byTable.get(String(table._id)) : undefined; const id = visit ? String(visit._id) : '';
     return { id: String(table._id), tableNumber: table.tableNumber, label: table.label ?? '', isActive: table.isActive, state: tableState(table.isActive, !!visit), qrUrl: tableQrUrl(appOrigin(), restaurant.slug, table.tableNumber), visit: visit ? { id, accessCode: visit.accessCodeRequired !== false ? visit.accessCode ?? null : null, openedAt: visit.createdAt.toISOString(), activeOrders: orderCounts.get(id) ?? 0, unresolvedCalls: callCounts.get(id) ?? 0 } : null };
   }) };
 }
@@ -49,20 +51,21 @@ export async function editTable(id: string, payload: unknown) {
   await mongoose.connection.transaction(async session => {
     const table = await Table.findOneAndUpdate({ _id: id, restaurantId: staff.restaurantId }, { $inc: { lifecycleVersion: 1 } }, { session, returnDocument: 'after' });
     if (!table) throw new StaffApiError('NOT_FOUND', 404);
-    if (!parsed.data.isActive && await TableSession.exists({ restaurantId: staff.restaurantId, tableId: id, status: 'ACTIVE' }).session(session)) throw new StaffApiError('ACTIVE_VISIT', 409);
+    if (!parsed.data.isActive && await TableSession.exists({ restaurantId: staff.restaurantId, tableId: id, mode: { $ne: 'MENU_ONLY' }, status: 'ACTIVE' }).session(session)) throw new StaffApiError('ACTIVE_VISIT', 409);
     await Table.updateOne({ _id: id, restaurantId: staff.restaurantId }, { $set: parsed.data }, { session, runValidators: true });
   });
   await invalidateMenu(staff.restaurantId); return { id };
 }
 export async function closeTableVisit(id: string, payload: unknown) {
-  const staff = await requireStaffApi(); const parsed = closeTableInput.safeParse(payload);
+  const staff = await requireOrderingStaff(); const parsed = closeTableInput.safeParse(payload);
   if (!objectIdSchema.safeParse(id).success || !parsed.success) throw new StaffApiError('INVALID_REQUEST', 400);
   await mongoose.connection.transaction(async session => {
+    await lockOrderingRestaurant(staff.restaurantId, session, true);
     const table = await Table.findOneAndUpdate({ _id: id, restaurantId: staff.restaurantId }, { $inc: { lifecycleVersion: 1 } }, { session });
     if (!table) throw new StaffApiError('NOT_FOUND', 404);
     // The visit write conflicts with order/service creation. Transaction retries see
     // committed requests before allowing closure; a stale ID cannot close a new visit.
-    const visit = await TableSession.findOneAndUpdate({ _id: parsed.data.sessionId, restaurantId: staff.restaurantId, tableId: id, status: 'ACTIVE' }, { $set: { status: 'CLOSED', closedAt: new Date(), closeReason: 'MANUAL' }, $unset: { accessCode: '', codeAttemptCount: '', codeAttemptWindowAt: '' } }, { session });
+    const visit = await TableSession.findOneAndUpdate({ _id: parsed.data.sessionId, restaurantId: staff.restaurantId, tableId: id, mode: { $ne: 'MENU_ONLY' }, status: 'ACTIVE' }, { $set: { status: 'CLOSED', closedAt: new Date(), closeReason: 'MANUAL' }, $unset: { accessCode: '', codeAttemptCount: '', codeAttemptWindowAt: '' } }, { session });
     if (!visit) throw new StaffApiError('CONFLICT', 409);
     const bill = await readSessionBill(staff.restaurantId, id, parsed.data.sessionId, session);
     if (bill.activeOrders) throw new StaffApiError('ACTIVE_ORDERS', 409);

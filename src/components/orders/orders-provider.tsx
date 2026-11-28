@@ -36,8 +36,8 @@ type OrdersContextValue = {
 };
 const OrdersContext = createContext<OrdersContextValue | null>(null);
 
-export function OrdersProvider({ slug, restaurantId, tableNumber, takeawayVisitId, children }: {
-  slug: string; restaurantId: string; tableNumber: number | null; takeawayVisitId?: string; children: ReactNode;
+export function OrdersProvider({ slug, restaurantId, tableNumber, takeawayVisitId, children, orderingEnabled = true }: {
+  orderingEnabled?: boolean; slug: string; restaurantId: string; tableNumber: number | null; takeawayVisitId?: string; children: ReactNode;
 }) {
   const cart = useCart();
   const path = takeawayVisitId ? takeawayApiPath(slug) : tableNumber === null ? null : customerApiPath(slug, tableNumber);
@@ -84,7 +84,7 @@ export function OrdersProvider({ slug, restaurantId, tableNumber, takeawayVisitI
   }, [connect]);
 
   const restorePending = useEffectEvent(() => {
-    if (!scope || !cart.ready || !visitId || pending.current) return;
+    if (!orderingEnabled || !scope || !cart.ready || !visitId || pending.current) return;
     try {
       const saved = parsePending(localStorage.getItem(pendingStorageKey(scope)));
       if (!saved || saved.input.clientRequestId === cart.lastConfirmedRequestId) return;
@@ -122,7 +122,7 @@ export function OrdersProvider({ slug, restaurantId, tableNumber, takeawayVisitI
   const realtimeState = useOrderRealtime(realtime, visitId && path ? `${path}/realtime` : null, () => { setServiceRevision(value => value + 1); void refresh(true); });
 
   async function send() {
-    if (!path || !scope || !visitId || sending.current || !cart.ready) return;
+    if (!orderingEnabled || !path || !scope || !visitId || sending.current || !cart.ready) return;
     let attempt = pending.current;
     if (attempt && attempt.visitId !== visitId) { setError({ code: 'VISIT_CHANGED' }); return; }
     if (!attempt) {

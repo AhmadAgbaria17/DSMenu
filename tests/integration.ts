@@ -36,6 +36,17 @@ async function main() {
     assert.equal(await models.Product.countDocuments({ restaurantId: salt._id }), 8);
     const table = await models.Table.findOne({ restaurantId: salt._id, tableNumber: 7 }).orFail();
     await assert.rejects(models.Table.create({ restaurantId: salt._id, tableNumber: 7 }), { code: 11000 });
+    // Upgrade a legacy index/document without losing the protected visit's code.
+    await models.TableSession.collection.createIndex({ restaurantId: 1, tableId: 1 }, { unique: true, partialFilterExpression: { status: 'ACTIVE' } });
+    const legacyVisit = await models.TableSession.collection.insertOne({ restaurantId: salt._id, tableId: table._id, status: 'ACTIVE', accessCode: '527', createdAt: new Date(), updatedAt: new Date() });
+    const { migrateTableSessionIndexes } = await import('../src/lib/table-session-indexes');
+    await migrateTableSessionIndexes(); await migrateTableSessionIndexes();
+    const migrated = await models.TableSession.collection.findOne({ _id: legacyVisit.insertedId });
+    assert.equal(migrated?.mode, 'ORDERING'); assert.equal(migrated?.accessCode, '527');
+    const internal = await models.TableSession.create({ restaurantId: salt._id, tableId: table._id, mode: 'MENU_ONLY', accessCodeRequired: false });
+    await assert.rejects(models.TableSession.create({ restaurantId: salt._id, tableId: table._id, mode: 'MENU_ONLY', accessCodeRequired: false }), { code: 11000 });
+    await models.TableSession.updateMany({ _id: { $in: [legacyVisit.insertedId, internal._id] } }, { $set: { status: 'CLOSED', closedAt: new Date() } });
+    assert.equal((await models.TableSession.collection.indexes()).some(index => index.name === 'restaurantId_1_tableId_1'), false);
     const session = await models.TableSession.create({ restaurantId: salt._id, tableId: table._id });
     await assert.rejects(models.TableSession.create({ restaurantId: salt._id, tableId: table._id }), { code: 11000 });
     await models.TableSession.updateOne({ _id: session._id }, { $set: { status: 'CLOSED', closedAt: new Date() } });
@@ -110,7 +121,7 @@ async function main() {
       assert.match(invalid.html, /This table link is invalid/);
       assert.doesNotMatch(invalid.html, /data-testid="detected-table"|id="choose-table"/);
     }
-    if (process.argv.includes('--browser') && !process.argv.includes('--discount-only')) {
+    if (process.argv.includes('--browser') && !process.argv.includes('--discount-only') && !process.argv.includes('--plans-only')) {
       const { runBrowserChecks } = await import('./browser-flows');
       const burger = await models.Product.findOne({ restaurantId: salt._id, nameEn: 'Classic Burger' }).orFail();
       const unavailable = await models.Product.findOne({ restaurantId: salt._id, isAvailable: false }).orFail();
@@ -129,6 +140,14 @@ async function main() {
     await runOrderHttpChecks(base);
     const { runStaffHttpChecks } = await import('./staff-http');
     const staffFixture = await runStaffHttpChecks(base);
+    if (process.argv.includes('--plans-only')) {
+      const { runPlatformHttpChecks } = await import('./platform-http');
+      const admin = await runPlatformHttpChecks(base, staffFixture);
+      const { runPlanHttpChecks } = await import('./plans-http');
+      const fixture = await runPlanHttpChecks(base, admin);
+      if (process.argv.includes('--browser')) { const { runPlanBrowserChecks } = await import('./plans-browser'); await runPlanBrowserChecks(base, admin, fixture); }
+      return;
+    }
     if (process.argv.includes('--discount-only')) {
       const { runDiscountHttpChecks } = await import('./product-discount-http');
       const discountFixture = await runDiscountHttpChecks(base, staffFixture);
@@ -140,6 +159,9 @@ async function main() {
       const { runTableAccessSettingBrowserChecks } = await import('./table-access-setting-browser'); await runTableAccessSettingBrowserChecks(base, staffFixture);
       return;
     }
+    const { runTableIndexChecks } = await import('./table-index-http');
+    if (process.argv.includes('--table-index-only')) { await runTableIndexChecks(base, true); return; }
+    await runTableIndexChecks(base, process.argv.includes('--browser'));
     if (process.argv.includes('--table-access-only')) {
       const { runTableAccessChecks } = await import('./table-access-http'); await runTableAccessChecks(base, staffFixture);
       const { runTableAccessBrowserChecks } = await import('./table-access-browser'); await runTableAccessBrowserChecks(base, staffFixture);
@@ -204,6 +226,9 @@ async function main() {
     const { runDiscountHttpChecks } = await import('./product-discount-http');
     const discountFixture = await runDiscountHttpChecks(base, staffFixture);
     if (process.argv.includes('--browser')) { const { runDiscountBrowserChecks } = await import('./product-discount-browser'); await runDiscountBrowserChecks(base, staffFixture, discountFixture); }
+    const { runPlanHttpChecks } = await import('./plans-http');
+    const planFixture = await runPlanHttpChecks(base, platformFixture);
+    if (process.argv.includes('--browser')) { const { runPlanBrowserChecks } = await import('./plans-browser'); await runPlanBrowserChecks(base, platformFixture, planFixture); }
     await models.Table.updateOne({ _id: table._id }, { $set: { isActive: false } });
     assert.match((await page('/r/salt?table=7', 'en')).html, /This table link is invalid/);
     await models.Table.updateOne({ _id: table._id }, { $set: { isActive: true } });

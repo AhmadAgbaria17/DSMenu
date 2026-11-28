@@ -76,7 +76,7 @@ export async function runBillHttpChecks(base: string, fixture: StaffFixture) {
     const tables = await (await staff.request('/api/dashboard/tables')).json() as TableSnapshot;
     assert.equal(tables.tables.find(row => row.id === String(table._id))!.state, 'AVAILABLE');
     assert.equal((await customer('orders', { clientRequestId: randomUUID(), items: [{ productId: String(product._id), quantity: 1, note: '', selections: choices }] }, cookie)).status, 409);
-    assert.equal((await customer('service-calls', { type: 'HELP' }, cookie)).status, 409);
+    assert.equal((await customer('service-calls', { type: 'WAITER' }, cookie)).status, 409);
     assert.equal((await get()).finalTotal, bill.finalTotal);
     const next = await customer('session', {}); assert.equal(next.status, 200);
     const newVisit = await TableSession.findOne({ tableId: table._id, status: 'ACTIVE' }).orFail();

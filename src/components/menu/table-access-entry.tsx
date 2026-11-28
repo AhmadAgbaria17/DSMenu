@@ -6,6 +6,8 @@ import { tableAccessCode, type TableAccessState } from '@/lib/table-access';
 import { MenuBrowser, type MenuBrowserProps } from './menu-browser';
 import type { PublicTable } from '@/types/menu';
 
+class TableEntryError extends Error {}
+
 async function readEntry(path: string, signal: AbortSignal): Promise<TableAccessState> {
   const response = await fetch(path, { cache: 'no-store', signal });
   if (!response.ok) throw new Error('Unavailable');
@@ -16,6 +18,8 @@ async function readEntry(path: string, signal: AbortSignal): Promise<TableAccess
     const result = await joined.json() as { visitId: string };
     return { mode: 'AUTHORIZED', visitId: result.visitId };
   }
+  const failure = await joined.json() as { error?: { code?: string } };
+  if (failure.error?.code === 'TABLE_SESSION_UNAVAILABLE') throw new TableEntryError('needsStaff');
   // Reconcile a policy/session change without trusting stale browser state.
   if (joined.status === 403 || joined.status === 409) {
     const fresh = await fetch(path, { cache: 'no-store', signal });
@@ -38,7 +42,7 @@ export function TableAccessEntry(props: Omit<MenuBrowserProps, 'table'> & { tabl
   useEffect(() => {
     const controller = new AbortController();
     void readEntry(path, AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])).then(setState)
-      .catch(() => { if (!controller.signal.aborted) setError('failed'); });
+      .catch(error => { if (!controller.signal.aborted) setError(error instanceof TableEntryError ? error.message : 'failed'); });
     return () => controller.abort();
   }, [path]);
   async function submit(event: FormEvent) {
@@ -50,17 +54,17 @@ export function TableAccessEntry(props: Omit<MenuBrowserProps, 'table'> & { tabl
       const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: state.mode, code, ...('sessionId' in state ? { sessionId: state.sessionId } : {}) }), signal: AbortSignal.timeout(20000) });
       const body = await response.json() as { visitId?: string; error?: { code?: string } };
       if (response.ok && body.visitId) { setCode(''); setState({ mode: 'AUTHORIZED', visitId: body.visitId }); return; }
-      const errors: Record<string, string> = { INVALID_REQUEST: 'invalid', TABLE_CODE_INCORRECT: 'incorrect', TABLE_CODE_LIMIT: 'limited', TABLE_SESSION_STARTED: 'started', TABLE_SESSION_CHANGED: 'changed', TABLE_CODE_REQUIRED: 'changed', TABLE_UNAVAILABLE: 'changed', SESSION_REQUIRED: 'changed', SESSION_CLOSED: 'changed' };
+      const errors: Record<string, string> = { TABLE_SESSION_UNAVAILABLE: 'needsStaff', INVALID_REQUEST: 'invalid', TABLE_CODE_INCORRECT: 'incorrect', TABLE_CODE_LIMIT: 'limited', TABLE_SESSION_STARTED: 'started', TABLE_SESSION_CHANGED: 'changed', TABLE_CODE_REQUIRED: 'changed', TABLE_UNAVAILABLE: 'changed', SESSION_REQUIRED: 'changed', SESSION_CLOSED: 'changed' };
       setError(errors[body.error?.code ?? ''] ?? 'failed');
-      if (response.status === 409 || body.error?.code === 'TABLE_CODE_REQUIRED') {
+      if ((response.status === 409 && body.error?.code !== 'TABLE_SESSION_UNAVAILABLE') || body.error?.code === 'TABLE_CODE_REQUIRED') {
         setCode('');
         setState(await readEntry(path, AbortSignal.timeout(20000)));
       }
-    } catch { setError('failed'); }
+    } catch (error) { setError(error instanceof TableEntryError ? error.message : 'failed'); }
     finally { sending.current = false; setBusy(false); }
   }
   if (state?.mode === 'AUTHORIZED') return <MenuBrowser {...props} />;
-  if (!state || state.mode === 'OPEN' || state.mode === 'WAIT') return <section className="mx-auto my-8 max-w-lg rounded-2xl border bg-white p-6"><p role="status">{t(state?.mode === 'WAIT' ? 'waiting' : error ? 'failed' : 'loading')}</p>{(error || state?.mode === 'WAIT') && <button type="button" className="mt-4 min-h-12 rounded-xl border px-5" onClick={() => window.location.reload()}>{t('retry')}</button>}</section>;
+  if (!state || state.mode === 'OPEN' || state.mode === 'WAIT') return <section className="mx-auto my-8 max-w-lg rounded-2xl border bg-white p-6"><p role="status">{t(state?.mode === 'WAIT' ? 'waiting' : error ?? 'loading')}</p>{(error || state?.mode === 'WAIT') && <button type="button" className="mt-4 min-h-12 rounded-xl border px-5" onClick={() => window.location.reload()}>{t('retry')}</button>}</section>;
   const creating = state.mode !== 'JOIN';
   return <section data-testid="table-access-gate" data-mode={state.mode} className="mx-auto my-8 max-w-lg rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
     <h2 className="text-2xl font-bold">{t(creating ? 'createTitle' : 'joinTitle', { number: props.table.tableNumber })}</h2>

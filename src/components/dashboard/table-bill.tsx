@@ -7,7 +7,7 @@ import { formatMoney } from '@/lib/money';
 import type { TableSessionBill } from '@/types/table-bill';
 import { actionClass } from './menu-fields';
 
-export function TableBill({ tableId, sessionId, onDismiss, onClosed }: { tableId: string; sessionId: string; onDismiss: () => void; onClosed: () => Promise<void> }) {
+export function TableBill({ tableId, sessionId, onDismiss, onClosed, orderingEnabled = true }: { orderingEnabled?: boolean; tableId: string; sessionId: string; onDismiss: () => void; onClosed: () => Promise<void> }) {
   const t = useTranslations('Bill'); const tables = useTranslations('Tables'); const orders = useTranslations('Orders'); const options = useTranslations('Options'); const locale = useLocale();
   const [bill, setBill] = useState<TableSessionBill | null>(null); const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false); const busy = useRef(false);
@@ -46,18 +46,19 @@ export function TableBill({ tableId, sessionId, onDismiss, onClosed }: { tableId
   }
   const time = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jerusalem' }).format(new Date(value));
   const money = (value: number) => formatMoney(value, locale, bill?.currency ?? 'ILS');
-  return <Sheet title={t(bill?.canClose || bill?.status === 'CLOSED' ? 'final' : 'current')} onClose={() => { if (!busy.current) onDismiss(); }}>
+  const showBill = orderingEnabled || !!bill?.orders.length;
+  return <Sheet title={!showBill ? tables('closeVisit') : t(bill?.canClose || bill?.status === 'CLOSED' ? 'final' : 'current')} onClose={() => { if (!busy.current) onDismiss(); }}>
     <div className="space-y-5 p-5 sm:p-7" aria-busy={loading || pending}>
-      <p className="text-sm text-stone-600">{t('notice')}</p>
+      {showBill && <p className="text-sm text-stone-600">{t('notice')}</p>}
       {loading && <p role="status">{t('loading')}</p>}
       {error && <p role="alert" className="rounded-xl bg-amber-50 p-4">{t(error)}</p>}
-      <button type="button" disabled={pending || loading} className={actionClass} onClick={() => { setError(null); void reload(); }}>{t('refresh')}</button>
+      <button type="button" disabled={pending || loading} className={actionClass} onClick={() => { setError(null); void reload(); }}>{showBill ? t('refresh') : tables('refresh')}</button>
       {bill && <>
         <header><h2 className="text-2xl font-bold">{bill.restaurantName} · {tables('table', { number: bill.tableNumber })}</h2><p className="mt-2">{t('opened')}: <time dateTime={bill.openedAt}>{time(bill.openedAt)}</time></p></header>
         {bill.activeOrders > 0 && <p role="alert" className="rounded-xl bg-amber-50 p-4">{t('activeOrders')}</p>}
         {bill.unresolvedCalls > 0 && <p role="alert" className="rounded-xl bg-amber-50 p-4">{t('calls')}</p>}
         {bill.status === 'CLOSED' && <p role="status">{t('closed')}</p>}
-        {!bill.orders.length && <p>{t('empty')}</p>}
+        {showBill && !bill.orders.length && <p>{t('empty')}</p>}
         {bill.orders.map(order => <article key={order.id} data-testid="bill-order" className="rounded-2xl border p-4">
           <div className="flex flex-wrap justify-between gap-2"><h3 className="text-lg font-bold">{orders('number', { number: order.orderNumber })}</h3><span>{orders(`status.${order.status}`)}</span></div>
           <time className="text-sm text-stone-500" dateTime={order.createdAt}>{time(order.createdAt)}</time>
@@ -76,8 +77,8 @@ export function TableBill({ tableId, sessionId, onDismiss, onClosed }: { tableId
           {order.notes && <p className="whitespace-pre-wrap break-words" dir="auto">{order.notes}</p>}
           <p className="border-t pt-3 text-end font-bold">{t('subtotal')}: <bdi>{money(order.subtotal)}</bdi>{order.status === 'CANCELLED' && <span> — {t('excluded')}</span>}</p>
         </article>)}
-        <div className="rounded-xl bg-emerald-50 p-5 text-lg font-bold"><p>{t('count', { count: bill.orderCount })}</p><p data-testid="bill-total" className="mt-2 text-2xl">{t('total')}: <bdi>{money(bill.finalTotal)}</bdi></p>{bill.cancelledCount > 0 && <p className="mt-2 text-sm">{t('cancelledCount', { count: bill.cancelledCount })}</p>}</div>
-        {bill.canClose && <p>{t('confirm')}</p>}
+        {showBill && <div className="rounded-xl bg-emerald-50 p-5 text-lg font-bold"><p>{t('count', { count: bill.orderCount })}</p><p data-testid="bill-total" className="mt-2 text-2xl">{t('total')}: <bdi>{money(bill.finalTotal)}</bdi></p>{bill.cancelledCount > 0 && <p className="mt-2 text-sm">{t('cancelledCount', { count: bill.cancelledCount })}</p>}</div>}
+        {bill.canClose && showBill && <p>{t('confirm')}</p>}
       </>}
       <div className="flex flex-wrap gap-3"><button type="button" className="min-h-12 rounded-full border px-5 font-bold" disabled={pending} onClick={onDismiss}>{t('back')}</button>
         <button type="button" data-testid="bill-close" className={actionClass} disabled={!bill?.canClose || pending || loading} onClick={() => void close()}>{tables(pending ? 'saving' : 'closeVisit')}</button>

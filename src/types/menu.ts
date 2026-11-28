@@ -3,6 +3,7 @@ import type { LocalizedName } from './domain';
 // Plain DTOs only: no ObjectIds, Dates, Mongoose documents or private fields.
 export type PublicImage = { url: string };
 export type PublicRestaurant = {
+  orderingEnabled?: boolean;
   id: string;
   slug: string;
   name: string;

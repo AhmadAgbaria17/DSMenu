@@ -62,10 +62,13 @@ export async function runServiceBrowserChecks(base: string, fixture: StaffFixtur
     const bill = await ServiceCall.findOne({ tableId: table._id, type: 'BILL' }).orFail();
     await expect(dashboard.getByTestId(`service-call-${bill._id}`)).toBeVisible();
     await dashboard.getByRole('button', { name: 'Sound notifications', exact: true }).click();
-    await menu.getByRole('button', { name: 'Need Help', exact: true }).click();
-    await expect(menu.getByTestId('customer-service-HELP')).toContainText('Pending');
-    const help = await ServiceCall.findOne({ tableId: table._id, type: 'HELP' }).orFail();
-    await expect(dashboard.getByTestId(`service-call-${help._id}`)).toBeVisible();
+    await expect(menu.getByTestId('customer-service-HELP')).toHaveCount(0);
+    // A persisted legacy call can still be rendered and resolved by staff.
+    const help = await ServiceCall.create({ restaurantId: fixture.restaurantId, tableId: table._id, tableSessionId: bill.tableSessionId, type: 'HELP' });
+    await dashboard.getByRole('button', { name: 'Refresh requests', exact: true }).click();
+    await expect(dashboard.getByTestId(`service-call-${help._id}`)).toContainText('Help requested');
+    await dashboard.getByTestId(`service-call-${help._id}`).getByRole('button', { name: 'Resolve', exact: true }).click();
+    await expect(dashboard.getByTestId(`service-call-${help._id}`)).toHaveCount(0);
     await expect(dashboard.locator('html')).toHaveAttribute('data-test-sounds', '3');
     await dashboard.screenshot({ path: 'test-artifacts/service-calls-en-tablet.png', fullPage: true });
     await menu.keyboard.press('Escape');
@@ -79,7 +82,7 @@ export async function runServiceBrowserChecks(base: string, fixture: StaffFixtur
     await expect(dashboard.getByRole('heading', { name: 'בקשות שירות', exact: true })).toBeVisible();
     for (const width of [390, 768, 1280]) { await dashboard.setViewportSize({ width, height: 900 }); assert.ok(await dashboard.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
     assert.deepEqual(errors, []);
-    console.log('PASS: service two-browser realtime, acknowledgement/resolution, history, cooldown recovery, separate bill/help, sound dedupe/mute and AR/HE RTL.');
+    console.log('PASS: service two-browser realtime, acknowledgement/resolution, history, cooldown recovery, bill requests, legacy HELP resolution, sound dedupe/mute and AR/HE RTL.');
   } catch (error) { await dashboard.screenshot({ path: 'test-artifacts/service-failure.png', fullPage: true }).catch(() => {}); throw error; }
   finally { await staff.close(); await customer.close(); await browser.close(); }
 }

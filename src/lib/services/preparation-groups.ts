@@ -1,16 +1,18 @@
+import { requireOrderingStaff, lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import 'server-only';
 import mongoose from 'mongoose';
 import { Order, TableSession } from '@/models';
-import { requireStaffApi, StaffApiError } from '@/lib/staff-http';
+import { StaffApiError } from '@/lib/staff-http';
 import { preparationInput } from '@/lib/preparation-groups';
 import { publishOrderChange } from '@/lib/realtime';
 
 export async function updatePreparationGroup(payload: unknown) {
-  const staff = await requireStaffApi();
+  const staff = await requireOrderingStaff();
   const parsed = preparationInput.safeParse(payload);
   if (!parsed.success) throw new StaffApiError('INVALID_REQUEST', 400);
   const { orderIds, expectedStatus, status } = parsed.data;
   const result = await mongoose.connection.transaction(async transaction => {
+    await lockOrderingRestaurant(staff.restaurantId, transaction, true);
     const anchor = await Order.findOne({ _id: orderIds[0], restaurantId: staff.restaurantId }).session(transaction).lean();
     if (!anchor || anchor.fulfillmentType === 'TAKEAWAY' || !anchor.tableId || !anchor.tableSessionId) throw new StaffApiError('NOT_FOUND', 404);
     const scope = { restaurantId: staff.restaurantId, tableId: anchor.tableId, tableSessionId: anchor.tableSessionId, fulfillmentType: { $ne: 'TAKEAWAY' as const } };

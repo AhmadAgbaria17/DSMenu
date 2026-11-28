@@ -17,8 +17,8 @@ import { Sheet } from '@/components/shared/sheet';
 import { MenuImage } from './menu-image';
 import { QuantityControl } from './quantity-control';
 
-export function ProductDetails({ product, currency, onClose, onAdded }: {
-  product: PublicProduct; currency: string; onClose: () => void; onAdded: () => void;
+export function ProductDetails({ product, currency, onClose, onAdded, orderingEnabled = true }: {
+  orderingEnabled?: boolean; product: PublicProduct; currency: string; onClose: () => void; onAdded: () => void;
 }) {
   const locale = useLocale();
   const t = useTranslations('Shopping');
@@ -38,6 +38,13 @@ export function ProductDetails({ product, currency, onClose, onAdded }: {
   const remaining = MAX_QUANTITY - (existing?.quantity ?? 0);
   const full = !existing && cart.lines.length >= MAX_CART_LINES;
   const canAdd = validOptions && cart.ready && cart.canOrder && !cart.locked && product.isAvailable && quantity <= remaining && !full && noteSchema.safeParse(note).success;
+  if (!orderingEnabled) return <Sheet title={name} onClose={onClose}>
+    <MenuImage fit="contain" image={product.image} alt={name} className="aspect-[16/8] w-full" />
+    <div className="space-y-5 p-5 sm:p-7"><ProductPrice product={product} currency={currency} /><p>{localizedDescription(product, locale)}</p>
+      {!product.isAvailable && <p>{menu('unavailable')}</p>}
+      {(product.optionGroups ?? []).filter(group => group.isActive).map(group => <section key={group.id}><h3 className="font-bold">{localizedName(group, locale)}</h3><ul className="mt-2 space-y-2">{group.options.filter(option => option.isActive).map(option => <li key={option.id}>{localizedName(option, locale)}{option.priceDelta > 0 && <> +<bdi>{formatMoney(option.priceDelta, locale, currency)}</bdi></>}</li>)}</ul></section>)}
+    </div>
+  </Sheet>;
   return <Sheet title={name} onClose={onClose}>
     <MenuImage fit="contain" image={product.image} alt={name} className="aspect-[16/8] w-full" />
     <form className="space-y-6 p-5 sm:p-7" onSubmit={event => {

@@ -1,4 +1,5 @@
 import 'server-only';
+import { canUseOrdering } from '@/lib/plans';
 import mongoose, { type ClientSession } from 'mongoose';
 import { createHash } from 'node:crypto';
 import { Table, TableSession, Restaurant, Order, ServiceCall } from '@/models';
@@ -14,7 +15,8 @@ export async function readSessionBill(restaurantId: string, tableId: string, ses
   if (!table) throw new StaffApiError('NOT_FOUND', 404);
   const visit = await TableSession.findOne({ _id: sessionId, tableId, restaurantId }).session(transaction).lean();
   if (!visit) throw new StaffApiError('NOT_FOUND', 404);
-  const restaurant = await Restaurant.findById(restaurantId).select('name').session(transaction).lean().orFail();
+  if (visit.mode === 'MENU_ONLY') throw new StaffApiError('ORDERING_DISABLED', 403);
+  const restaurant = await Restaurant.findById(restaurantId).select('name plan').session(transaction).lean().orFail();
   const scope = { restaurantId, tableId, tableSessionId: sessionId };
   const stored = await Order.find(scope).sort({ orderNumber: 1, _id: 1 }).session(transaction).lean();
   const orders = stored.map(order => ({ ...orderDto(order), notes: order.notes }));
@@ -25,7 +27,7 @@ export async function readSessionBill(restaurantId: string, tableId: string, ses
     restaurantName: restaurant.name, tableNumber: table.tableNumber, sessionId,
     openedAt: visit.createdAt.toISOString(), status, closedAt: visit.closedAt?.toISOString() ?? null,
     orders, ...summary, unresolvedCalls,
-    canClose: status === 'ACTIVE' && summary.activeOrders === 0 && unresolvedCalls === 0,
+    canClose: canUseOrdering(restaurant.plan) && status === 'ACTIVE' && summary.activeOrders === 0 && unresolvedCalls === 0,
     revision: createHash('sha256').update(JSON.stringify({ sessionId, orders, unresolvedCalls })).digest('hex'),
   };
 }

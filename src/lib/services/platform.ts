@@ -1,10 +1,12 @@
 import 'server-only';
+import { revalidatePath } from 'next/cache';
+import { restaurantPlan } from '@/lib/plans';
 import mongoose from 'mongoose';
 import { Restaurant, User } from '@/models';
 import { connectMongo } from '@/lib/mongodb';
 import { hashPassword } from '@/lib/password';
 import { requireSuperAdmin, PlatformError } from '@/lib/platform-context';
-import { onboardRestaurantSchema, restaurantActivationSchema } from '@/lib/validators/platform';
+import { onboardRestaurantSchema, restaurantUpdateSchema } from '@/lib/validators/platform';
 import { objectIdSchema } from '@/lib/validators/common';
 
 export async function platformOverview() {
@@ -15,10 +17,10 @@ export async function platformOverview() {
 export async function listPlatformRestaurants(page = 1) {
   await requireSuperAdmin(); await connectMongo();
   const safePage = Number.isSafeInteger(page) && page > 0 && page <= 100000 ? page : 1;
-  const rows = await Restaurant.find().select('_id name slug isActive createdAt').sort({ createdAt: -1, _id: -1 }).skip((safePage - 1) * 50).limit(51).lean();
+  const rows = await Restaurant.find().select('_id name slug plan isActive createdAt').sort({ createdAt: -1, _id: -1 }).skip((safePage - 1) * 50).limit(51).lean();
   const visible = rows.slice(0, 50);
   const owners = await User.find({ restaurantId: { $in: visible.map(r => r._id) }, role: 'OWNER' }).select('restaurantId email').sort({ createdAt: 1 }).lean();
-  return { page: safePage, hasNext: rows.length > 50, restaurants: visible.map(r => ({ id: String(r._id), name: r.name, slug: r.slug, isActive: r.isActive, createdAt: r.createdAt.toISOString(), ownerEmail: owners.find(u => String(u.restaurantId) === String(r._id))?.email ?? null })) };
+  return { page: safePage, hasNext: rows.length > 50, restaurants: visible.map(r => ({ id: String(r._id), plan: restaurantPlan(r.plan), name: r.name, slug: r.slug, isActive: r.isActive, createdAt: r.createdAt.toISOString(), ownerEmail: owners.find(u => String(u.restaurantId) === String(r._id))?.email ?? null })) };
 }
 export async function onboardRestaurant(input: unknown) {
   await requireSuperAdmin();
@@ -46,12 +48,15 @@ export async function onboardRestaurant(input: unknown) {
     throw error;
   } finally { await session.endSession(); }
 }
-export async function setRestaurantActive(id: string, input: unknown) {
+export async function updatePlatformRestaurant(id: string, input: unknown) {
   await requireSuperAdmin();
-  const parsed = restaurantActivationSchema.safeParse(input);
+  const parsed = restaurantUpdateSchema.safeParse(input);
   if (!objectIdSchema.safeParse(id).success || !parsed.success) throw new PlatformError('INVALID_REQUEST', 400);
   await connectMongo();
-  const result = await Restaurant.updateOne({ _id: id }, { $set: { isActive: parsed.data.isActive } }, { runValidators: true });
+  const result = await Restaurant.updateOne({ _id: id }, { $set: parsed.data }, { runValidators: true });
   if (!result.matchedCount) throw new PlatformError('NOT_FOUND', 404);
-  return { id, isActive: parsed.data.isActive };
+  if (parsed.data.plan === undefined) await Restaurant.updateOne({ _id: id, plan: { $exists: false } }, { $set: { plan: 'ORDERING' } }, { runValidators: true });
+  const restaurant = await Restaurant.findById(id).select('slug').lean().orFail();
+  revalidatePath('/admin/restaurants'); revalidatePath('/dashboard', 'layout'); revalidatePath(`/r/${restaurant.slug}`);
+  return { id, ...parsed.data };
 }

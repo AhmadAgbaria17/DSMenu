@@ -8,6 +8,7 @@ const credentialSchema = new Schema({
 const schema = new Schema({
   restaurantId: reference('Restaurant'),
   tableId: reference('Table'),
+  mode: { type: String, enum: ['ORDERING', 'MENU_ONLY'], default: 'ORDERING', immutable: true },
   status: { type: String, enum: ['ACTIVE', 'CLOSED'], default: 'ACTIVE' },
   closedAt: Date,
   closeReason: { type: String, enum: ['MANUAL', 'AUTO_EMPTY_TIMEOUT'] },
@@ -23,10 +24,10 @@ const schema = new Schema({
   serviceCallSequence: { type: Number, default: 0, min: 0, validate: Number.isInteger },
   nextOrderNumber: { type: Number, default: 0, min: 0, validate: Number.isInteger },
 }, { timestamps: true });
-schema.index({ restaurantId: 1, tableId: 1 }, { unique: true, partialFilterExpression: { status: 'ACTIVE' } });
+schema.index({ restaurantId: 1, tableId: 1, mode: 1 }, { name: 'active_table_session_mode', unique: true, partialFilterExpression: { status: 'ACTIVE' } });
 schema.index({ restaurantId: 1, status: 1 });
 schema.index({ restaurantId: 1, createdAt: -1 });
 schema.index({ status: 1, nextOrderNumber: 1, createdAt: 1 }, { name: 'empty_session_cleanup' });
 schema.index({ restaurantId: 1, status: 1, createdAt: 1 }, { name: 'tenant_session_cleanup' });
-if (models.TableSession && !models.TableSession.schema.path('accessCodeRequired')) deleteModel('TableSession');
+if (models.TableSession && !models.TableSession.schema.path('mode')) deleteModel('TableSession');
 export const TableSession = cachedModel('TableSession', schema);

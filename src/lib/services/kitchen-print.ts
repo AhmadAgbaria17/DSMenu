@@ -1,7 +1,8 @@
+import { requireOrderingStaff, lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import 'server-only';
 import mongoose, { type ClientSession } from 'mongoose';
 import { KitchenPrintState, Order, Restaurant, Table } from '@/models';
-import { requireStaffApi, StaffApiError } from '@/lib/staff-http';
+import { StaffApiError } from '@/lib/staff-http';
 import { kitchenUnitSchema, kitchenPrintInput, type KitchenUnit, type KitchenPrintMetadata } from '@/lib/kitchen-print';
 import { isDuplicateKey } from '@/lib/customer-errors';
 import type { KitchenTicket } from '@/types/kitchen-ticket';
@@ -25,7 +26,7 @@ async function preparingOrders(restaurantId: string, unit: KitchenUnit, session:
 const metadata = (state: { kitchenPrintCount: number; kitchenPrintedAt: Date } | null): KitchenPrintMetadata => ({ count: state?.kitchenPrintCount ?? 0, printedAt: state?.kitchenPrintedAt.toISOString() ?? null });
 
 export async function getKitchenTicket(input: unknown): Promise<KitchenTicket> {
-  const staff = await requireStaffApi();
+  const staff = await requireOrderingStaff();
   const parsed = kitchenUnitSchema.safeParse(input);
   if (!parsed.success) throw new StaffApiError('INVALID_REQUEST', 400);
   const unit = parsed.data;
@@ -51,7 +52,7 @@ export async function getKitchenTicket(input: unknown): Promise<KitchenTicket> {
 }
 
 export async function recordKitchenPrint(input: unknown, payload: unknown): Promise<KitchenPrintMetadata> {
-  const staff = await requireStaffApi();
+  const staff = await requireOrderingStaff();
   const parsed = kitchenUnitSchema.safeParse(input); const body = kitchenPrintInput.safeParse(payload);
   if (!parsed.success || !body.success) throw new StaffApiError('INVALID_REQUEST', 400);
   const unit = parsed.data; const { expectedCount, requestId } = body.data;
@@ -60,6 +61,7 @@ export async function recordKitchenPrint(input: unknown, payload: unknown): Prom
   const indexes = await KitchenPrintState.collection.indexes();
   if (!indexes.some(index => index.name === 'kitchen_print_unit' && index.unique)) throw new Error('Apply kitchen print indexes before printing.');
   const execute = () => mongoose.connection.transaction(async session => {
+    await lockOrderingRestaurant(staff.restaurantId, session, true);
     // Serialize with settings edits: a concurrent disable cannot be bypassed by
     // an earlier settings read. This technical write leaves timestamps unchanged.
     const allowed = await Restaurant.updateOne({ _id: staff.restaurantId, kitchenPrintingEnabled: { $ne: false } }, { $inc: { __v: 1 } }, { session, timestamps: false });

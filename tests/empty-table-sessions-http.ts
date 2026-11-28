@@ -92,7 +92,7 @@ export async function runEmptyTableSessionChecks(base: string, fixture: StaffFix
   // order or unresolved call. Either the close or the customer request wins.
   for (const action of ['orders', 'service-calls'] as const) {
     const target = await visit(); await age(target.session._id, 180);
-    const response = await Promise.all([cleanup(), cleanup(), post(target.number, action, action === 'orders' ? { ...input, clientRequestId: randomUUID() } : { type: 'HELP' }, target.cookie)]);
+    const response = await Promise.all([cleanup(), cleanup(), post(target.number, action, action === 'orders' ? { ...input, clientRequestId: randomUUID() } : { type: 'WAITER' }, target.cookie)]);
     assert.equal(response[0].status, 200); assert.equal(response[1].status, 200);
     assert.ok([200, 409].includes(response[2].status));
     const result = await TableSession.findById(target.session._id).orFail();

@@ -67,7 +67,7 @@ export async function runTableAccessSettingChecks(base: string, fixture: StaffFi
     assert.equal((await post('service-calls', { type: 'WAITER' })).status, 401);
     const ordered = await post('orders', input, cookie); assert.equal(ordered.status, 200); const order = (await ordered.json()).order;
     assert.equal((await patch(`orders/${order.id}`, { expectedStatus: 'NEW', status: 'CANCELLED' })).status, 200);
-    for (const type of ['WAITER', 'BILL', 'HELP']) {
+    for (const type of ['WAITER', 'BILL']) {
       const call = await post('service-calls', { type }, cookie); assert.equal(call.status, 200);
       const body = await call.json();
       assert.equal((await patch(`service-calls/${body.call.id}`, { expectedStatus: 'PENDING', status: 'RESOLVED' })).status, 200);

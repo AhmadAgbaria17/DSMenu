@@ -1,4 +1,6 @@
 import 'server-only';
+import { canUseOrdering } from '@/lib/plans';
+import { requireCustomerOrdering, lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import { priceOrder } from './order-pricing';
 import mongoose from 'mongoose';
 import { Order, TableSession } from '@/models';
@@ -16,7 +18,7 @@ const MAX_ORDERS_PER_VISIT = 100;
 export async function getCustomerOrders(slug: string, tableValue: string, token?: string) {
   const target = await resolveCustomerTable(slug, tableValue);
   const visit = await requireCustomerVisit(target, token);
-  const orders = await Order.find({ restaurantId: target.restaurant._id, tableId: target.table._id, tableSessionId: visit._id }).sort({ orderNumber: -1 }).lean();
+  const orders = canUseOrdering(target.restaurant.plan) ? await Order.find({ restaurantId: target.restaurant._id, tableId: target.table._id, tableSessionId: visit._id }).sort({ orderNumber: -1 }).lean() : [];
   return { visitId: String(visit._id), orders: orders.map(orderDto), realtime: realtimeConfig(visitChannel(String(visit._id))) };
 }
 
@@ -31,7 +33,9 @@ export async function submitCustomerOrder(slug: string, tableValue: string, toke
   // recheck credentials and idempotency; no cookies or external side effects occur here.
   const execute = () => mongoose.connection.transaction(async transaction => {
     const target = await resolveCustomerTable(slug, tableValue, transaction);
+    requireCustomerOrdering(target.restaurant.plan);
     const visit = await requireCustomerVisit(target, token, transaction);
+    await lockOrderingRestaurant(target.restaurant._id, transaction);
     const scope = { restaurantId: target.restaurant._id, tableId: target.table._id, tableSessionId: visit._id };
     const existing = await Order.findOne({ ...scope, idempotencyKey: input.clientRequestId }).select('+requestFingerprint').session(transaction).lean();
     if (existing) {

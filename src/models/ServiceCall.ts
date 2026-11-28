@@ -1,10 +1,10 @@
 import { Schema } from 'mongoose';
-import { serviceTypes, serviceStatuses } from '@/types/domain';
+import { storedServiceTypes, serviceStatuses } from '@/types/domain';
 import { cachedModel, reference } from './shared';
 
 const schema = new Schema({
   restaurantId: reference('Restaurant'), tableId: reference('Table'), tableSessionId: reference('TableSession'),
-  type: { type: String, required: true, enum: serviceTypes },
+  type: { type: String, required: true, enum: storedServiceTypes },
   status: { type: String, enum: serviceStatuses, default: 'PENDING' },
   acknowledgedAt: Date, resolvedAt: Date,
 }, { timestamps: true });

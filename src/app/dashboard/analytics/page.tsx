@@ -1,3 +1,5 @@
+import { getDashboardRestaurant } from '@/lib/services/dashboard';
+import { OrderingUnavailable } from '@/components/dashboard/ordering-unavailable';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { requireStaffSession } from '@/lib/staff-context';
@@ -5,7 +7,8 @@ import { analyticsPresets, analyticsQuery } from '@/lib/analytics-range';
 import { getAnalytics } from '@/lib/services/analytics';
 import { AnalyticsReport } from '@/components/dashboard/analytics-report';
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireStaffSession(); const t = await getTranslations('Analytics');
+  await requireStaffSession();
+  if (!(await getDashboardRestaurant()).orderingEnabled) return <OrderingUnavailable />; const t = await getTranslations('Analytics');
   const query = analyticsQuery.safeParse(await searchParams);
   if (!query.success) return <><h1 className="text-3xl font-bold">{t('title')}</h1><p role="alert" className="my-6">{t('invalidRange')}</p><Link href="/dashboard/analytics" className="inline-flex min-h-12 items-center rounded-xl bg-emerald-950 px-6 text-white">{t('today')}</Link></>;
   const data = await getAnalytics(query.data);

@@ -1,3 +1,5 @@
+import { getDashboardRestaurant } from '@/lib/services/dashboard';
+import { OrderingUnavailable } from '@/components/dashboard/ordering-unavailable';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
@@ -16,6 +18,7 @@ export async function generateMetadata() {
 }
 export default async function Page({ params }: { params: Promise<{ kind: string; id: string }> }) {
   await requireStaffSession();
+  if (!(await getDashboardRestaurant()).orderingEnabled) return <OrderingUnavailable />;
   let ticket: KitchenTicket | null = null;
   try { ticket = await getKitchenTicket(await params); }
   catch (error) {

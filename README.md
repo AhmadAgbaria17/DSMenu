@@ -10,6 +10,8 @@ Product customization is documented in [Product Options](docs/PRODUCT-OPTIONS.md
 
 Optional product sale pricing is documented in [Product Discounts](docs/PRODUCT-DISCOUNTS.md), including discount removal, option pricing, historical snapshots and regression coverage.
 
+Restaurant product modes and their access rules are documented under [Restaurant plans](#restaurant-plans).
+
 - [ ] Review source and staged files for secrets before publishing; this workspace has no Git history to audit.
 - [ ] Provision separate production Atlas/Pusher/Cloudinary resources and canonical HTTPS origins.
 - [ ] Run `npm run db:indexes` with the intended production database, then the insert-only `npm run create-restaurant -- --name "Restaurant Name" --slug restaurant-name` operator CLI.
@@ -717,3 +719,204 @@ Table QR visits now require creating or entering a session-scoped three-digit co
 ### Optional table access-code protection
 
 Restaurant Settings / Table Security controls the default for new table visits. Each visit snapshots its mode, so toggling does not change active sessions. Both modes retain secure HttpOnly credentials. See [settings behavior, security and verification](docs/TABLE-ACCESS-SETTINGS.md).
+
+
+## Restaurant plans
+
+`Restaurant.plan` is the authoritative enum: `MENU_ONLY` or `ORDERING`. This repository uses one MongoDB database with tenant-scoped collections; the feature keeps that architecture. There is no duplicate plan field in user sessions, cookies, or tenant settings.
+
+Super Admin must explicitly choose a plan on `/admin/restaurants/new`. The restaurant list shows its current plan and monthly price, and provides a confirmed plan change. `MENU_ONLY` is 10000 agorot/month and `ORDERING` is 15000 agorot/month. These are fixed informational labels, not billing. OWNER and STAFF cannot edit the plan.
+
+- MENU_ONLY retains products, categories, branding, discounts, informational options, languages, table QR access, secure internal visits and WAITER/BILL service calls (including generic bill requests). Table codes are ignored in MENU_ONLY. Product details contain no ordering inputs. Cart/history controls and takeaway entry are suppressed; stored cart drafts are ignored while ordering is disabled. A takeaway URL shows a localized notice and the regular menu.
+- ORDERING retains the existing cart, options/notes, secure order submission, live orders, grouped preparation, takeaway, kitchen printing, final bills and analytics.
+- MENU_ONLY hides Live Orders and analytics navigation. Direct pages show a localized unavailable message and their APIs return `403 ORDERING_DISABLED`. Takeaway QR and kitchen controls are hidden. Saving restaurant settings while these controls are hidden preserves `kitchenPrintingEnabled` and `tableAccessCodeEnabled`; the code setting is also hidden in MENU_ONLY.
+- MENU_ONLY Tables are configuration/QR management only: no occupied visit, code, order count, bill, or Close Session controls. Manual closure is blocked server-side. Internal MENU_ONLY visits cannot produce bills; historical ORDERING bills remain readable using their original snapshots, with `canClose=false` while downgraded. Downgrade never deletes orders, visits, service calls, menu data, or print metadata. Complete pending kitchen work before downgrade; operational status changes require ORDERING and become available again after upgrading.
+
+`src/lib/plans.ts` centralizes the plan enum, metadata and `canUseOrdering`. `src/lib/ordering-entitlement.ts` checks the current database record for trusted staff/customer scopes. Order creation, takeaway session creation, staff status/preparation changes and print writes share a Restaurant write inside their MongoDB transaction with plan updates. Thus a competing mutation commits before downgrade or retries against the new entitlement; an old browser boolean cannot authorize it.
+
+Enforced entry points:
+
+- TABLE order POST and all takeaway session/order/realtime routes.
+- Dashboard orders GET/PATCH, grouped preparation PATCH, kitchen-ticket GET/POST, analytics GET and takeaway QR GET.
+- Live Orders, analytics, kitchen preview and takeaway QR print pages.
+
+The authenticated TABLE order GET continues returning a visit ID and private realtime configuration, with an empty order list in MENU_ONLY, so existing service-call connection code remains functional. Table/restaurant private channels are shared with service calls and remain authorized by the existing secure visit/staff checks. Events carry state-change signals, not order contents. Plan changes do not introduce public order channels.
+
+Public menu DTOs expose only `orderingEnabled`, never monthly plan pricing. Server checks read the current plan; they do not trust that UI capability. Platform changes revalidate public menu/dashboard/admin paths. Reload/revisit updates already-open screens; stale open ordering screens still cannot submit after downgrade. Dashboard restaurant lookups are deduplicated only within a server render.
+
+Backward compatibility: missing plan means ORDERING, new model instances default to ORDERING, and Super Admin creation requires an explicit selection. A subsequent platform edit materializes an absent legacy plan using a conditional update that cannot overwrite a concurrently chosen plan. No data migration, index, dependency, environment variable, billing integration, or restaurant recreation is required. The existing operator CLI retains the ORDERING model default.
+
+Tests: `tests/plans.test.ts`, `tests/plans-http.ts`, and `tests/plans-browser.ts` cover required plan selection, tenant/platform authorization, real owner menu/QR creation, service-only visits, direct API rejection, discounted informational products/options, stale carts, upgrades, downgrade preservation, historical bills, print metadata, legacy records, and AR/HE/EN RTL/LTR. The complete integration/browser suites include them. After building, focused verification is available with `npm run test:browser -- --plans-only`. Existing platform test fixtures now explicitly select ORDERING; their previous security assertions remain intact.
+
+Verified on 2026-11-28:
+
+| Command | Result |
+| --- | --- |
+| `npm run typecheck` | Passed, exit 0 |
+| `npm run lint` | Passed, exit 0 |
+| `npm test` | 82 passed, 0 failed, 0 skipped; exit 0 |
+| `npm run build` | Passed, exit 0 |
+| `npm run test:integration` | Full suite passed, exit 0 |
+| `npm run test:browser` | Full suite passed, exit 0 |
+
+The integration/browser harness uses disposable MongoDB and real application requests, transactions and browser interactions. Existing external realtime/upload transports are mocked. No production records or external provider configuration were changed.
+
+<details>
+<summary>Restaurant plan implementation files</summary>
+
+Created:
+
+- `src/components/admin/restaurant-plan.tsx`
+- `src/components/dashboard/ordering-unavailable.tsx`
+- `src/lib/ordering-entitlement.ts`
+- `src/lib/plans.ts`
+- `tests/plans-browser.ts`
+- `tests/plans-http.ts`
+- `tests/plans.test.ts`
+
+Modified:
+
+- `README.md`
+- `src/app/admin/restaurants/page.tsx`
+- `src/app/api/admin/restaurants/[id]/route.ts`
+- `src/app/dashboard/analytics/page.tsx`
+- `src/app/dashboard/layout.tsx`
+- `src/app/dashboard/orders/page.tsx`
+- `src/app/dashboard/page.tsx`
+- `src/app/dashboard/qr-codes/page.tsx`
+- `src/app/dashboard/qr-codes/takeaway/page.tsx`
+- `src/app/dashboard/settings/page.tsx`
+- `src/app/dashboard/tables/page.tsx`
+- `src/app/print/kitchen/[kind]/[id]/page.tsx`
+- `src/app/r/[slug]/page.tsx`
+- `src/components/admin/create-restaurant-form.tsx`
+- `src/components/cart/cart-provider.tsx`
+- `src/components/dashboard/navigation.tsx`
+- `src/components/dashboard/qr-cards.tsx`
+- `src/components/dashboard/restaurant-settings.tsx`
+- `src/components/dashboard/table-bill.tsx`
+- `src/components/dashboard/tables-manager.tsx`
+- `src/components/menu/menu-browser.tsx`
+- `src/components/menu/product-card.tsx`
+- `src/components/menu/product-details.tsx`
+- `src/components/orders/orders-provider.tsx`
+- `src/i18n/messages/ar.json`
+- `src/i18n/messages/en.json`
+- `src/i18n/messages/he.json`
+- `src/lib/services/analytics.ts`
+- `src/lib/services/customer-orders.ts`
+- `src/lib/services/customer-session.ts`
+- `src/lib/services/dashboard.ts`
+- `src/lib/services/kitchen-print.ts`
+- `src/lib/services/platform.ts`
+- `src/lib/services/preparation-groups.ts`
+- `src/lib/services/restaurant.ts`
+- `src/lib/services/staff-orders.ts`
+- `src/lib/services/takeaway-orders.ts`
+- `src/lib/services/takeaway-qr.ts`
+- `src/lib/services/takeaway-session.ts`
+- `src/lib/staff-http.ts`
+- `src/lib/validators/platform.ts`
+- `src/models/Restaurant.ts`
+- `src/types/menu.ts`
+- `src/types/orders.ts`
+- `tests/integration.ts`
+- `tests/platform-browser.ts`
+- `tests/platform-http.ts`
+- `tests/platform.test.ts`
+
+</details>
+
+
+### MENU_ONLY visits and service-call compatibility
+
+Only WAITER and BILL can be submitted by customers. The API rejects HELP with
+400, while the persisted enum, staff labels, history and resolution support remain
+for legacy HELP records. No records are deleted.
+
+A MENU_ONLY table QR automatically opens a code-free internal visit, even if the
+saved table-code setting is enabled. Opaque HttpOnly device credentials, tenant
+scoping, cooldowns, duplicate prevention and private realtime authorization still
+apply. BILL is only a notification to staff; it does not calculate a DSMenu bill.
+
+`isTableAccessCodeRequired` centralizes plan + saved-setting policy. TableSession
+`mode` is immutable (`ORDERING` for legacy visits, or `MENU_ONLY`). Each table may
+have one active visit per mode. Keeping modes separate preserves an existing
+ordering visit and its code/orders across downgrade without admitting code-free
+customers to it. Upgrading never turns a MENU_ONLY credential into ordering access:
+customers create/join an ORDERING visit under its normal code policy. Existing
+ORDERING visits keep their original policy, and new ones snapshot the current
+setting. Downgrading does not delete or rewrite historical visits or orders.
+
+Internal visits use the existing 120-minute empty/inactivity cleanup, triggered by
+QR entry, table-dashboard reads and the authenticated cleanup cron. They have no
+orders. Pending/acknowledged calls defer cleanup until resolved; afterward an idle
+visit closes automatically. No staff close operation is required. Table state and
+operational visit details are suppressed in MENU_ONLY regardless of cleanup timing.
+
+**Deployment:** stop old application writers, run `npm run db:indexes`, then start
+the new version. The idempotent migration labels absent session modes ORDERING,
+builds `active_table_session_mode` (restaurant + table + mode, active-only unique),
+and removes only the previous restaurant + table active uniqueness index. It
+preserves codes, credentials, dates and business history. Do not run old writers
+alongside the new schema; they do not distinguish modes. Configure the existing
+`CRON_SECRET` cleanup schedule as documented above. No new dependency/env variable.
+
+Coverage includes migration reruns, two modes at one table, upgrade credential
+rejection, downgrade history, direct code/close/bill/order enforcement, automatic
+internal cleanup, legacy HELP resolution, menu-only realtime WAITER/BILL requests,
+AR/HE/EN, RTL/LTR and the full ORDERING regression suite.
+
+
+Files changed for this MENU_ONLY/service-call update (in addition to the existing
+plan feature already in the working tree):
+
+- Policy/session data: `src/lib/plans.ts`, `src/lib/table-session-indexes.ts`,
+  `scripts/indexes.ts`, `src/models/TableSession.ts`,
+  `src/lib/services/customer-session.ts`.
+- Staff data/authorization: `src/lib/services/tables.ts`,
+  `src/lib/services/table-bill.ts`, `src/lib/services/dashboard.ts`.
+- UI: `src/app/dashboard/page.tsx`,
+  `src/components/dashboard/restaurant-settings.tsx`,
+  `src/components/dashboard/tables-manager.tsx`,
+  `src/components/menu/service-actions.tsx`.
+- Service compatibility: `src/types/domain.ts`, `src/types/service-calls.ts`,
+  `src/models/ServiceCall.ts`, `src/i18n/messages/{ar,he,en}.json`.
+- Tests: `tests/services.test.ts`, `tests/plans.test.ts`, `tests/integration.ts`,
+  `tests/table-access-fixture.ts`, `tests/service-http.ts`,
+  `tests/service-browser.ts`, `tests/table-access-setting-http.ts`,
+  `tests/empty-table-sessions-http.ts`, `tests/table-bill-http.ts`,
+  `tests/plans-http.ts`, `tests/plans-browser.ts`.
+- Documentation: `README.md`.
+
+
+### Table 1 access-code failure after changing plans
+
+If one table fails CREATE while another works, inspect both active visits and
+`tablesessions` indexes before resetting anything. A table can retain a valid
+MENU_ONLY visit after the restaurant changes to ORDERING. The new ORDERING visit
+must be separate. If the obsolete unique index `restaurantId_1_tableId_1` remains,
+it rejects this insert with MongoDB E11000 even though the new
+`active_table_session_mode` index already exists. A table without an active visit
+will still work. This is an incomplete index migration, not an incorrect code or
+corrupt customer credential. Mongoose autoIndex only adds indexes; it does not
+remove this obsolete one.
+
+Apply the existing `npm run db:indexes` migration during rollout as described
+above. Do not reset tables, drop collections, remove the new unique index, or
+reuse a MENU_ONLY credential for ordering. The migration labels missing legacy
+modes ORDERING and removes the obsolete constraint after building the replacement;
+orders, calls, credentials, codes and visit statuses are retained.
+
+The API now recognizes this exact duplicate-key pattern and returns
+`409 TABLE_SESSION_UNAVAILABLE`, with an AR/HE/EN message asking the customer to
+contact staff. Server logs identify `npm run db:indexes` as the remedy. Other
+creation races still use the existing retry path; incorrect codes remain rejected.
+The error handler does not perform schema migrations during customer requests.
+
+Regression: `npx tsx tests/integration.ts --table-index-only` reproduces Table 1
+with an active MENU_ONLY visit and Table 2 without one under the same ORDERING
+restaurant and legacy index. It covers the localized browser error, migration
+without data loss, both successful code flows, refresh authorization, service
+calls, wrong-code rejection and credential isolation. The same HTTP checks run
+in `npm run test:integration`.

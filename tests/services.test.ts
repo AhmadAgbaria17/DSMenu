@@ -8,9 +8,10 @@ test('service transitions allow only forward acknowledgement/resolution', () => 
   }
 });
 test('service inputs reject unknown types, tenant/session overrides and extra fields', () => {
-  for (const type of ['WAITER', 'BILL', 'HELP']) assert.ok(serviceInput.safeParse({ type }).success);
+  for (const type of ['WAITER', 'BILL']) assert.ok(serviceInput.safeParse({ type }).success);
   assert.equal(serviceInput.safeParse({ type: 'WAITER', tableSessionId: 'foreign' }).success, false);
   assert.equal(serviceInput.safeParse({ type: 'OTHER' }).success, false);
+  assert.equal(serviceInput.safeParse({ type: 'HELP' }).success, false);
   assert.equal(serviceStatusInput.safeParse({ expectedStatus: 'PENDING', status: 'RESOLVED', restaurantId: 'foreign' }).success, false);
   assert.equal(SERVICE_COOLDOWN_MS, 30_000);
 });

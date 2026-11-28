@@ -1,4 +1,5 @@
 import 'server-only';
+import { lockOrderingRestaurant } from '@/lib/ordering-entitlement';
 import mongoose from 'mongoose';
 import { Order, TakeawaySession } from '@/models';
 import { connectMongo } from '@/lib/mongodb';
@@ -24,6 +25,7 @@ export async function submitTakeawayOrder(slug: string, token: string | undefine
   await connectMongo(); await requireTakeawayIndexes();
   const execute = () => mongoose.connection.transaction(async transaction => {
     const restaurant = await resolveTakeaway(slug, transaction); const visit = await requireTakeawayVisit(restaurant._id, token, transaction);
+    await lockOrderingRestaurant(restaurant._id, transaction);
     if (String(visit._id) !== input.takeawayVisitId) throw new CustomerRequestError('VISIT_CHANGED', 409);
     const scope = { restaurantId: restaurant._id, takeawaySessionId: visit._id, fulfillmentType: 'TAKEAWAY' as const };
     const existing = await Order.findOne({ ...scope, idempotencyKey: input.clientRequestId }).select('+requestFingerprint').session(transaction).lean();
