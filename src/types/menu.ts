@@ -4,6 +4,7 @@ import type { LocalizedName } from './domain';
 export type PublicImage = { url: string };
 export type PublicRestaurant = {
   orderingEnabled?: boolean;
+  enabledLanguages?: import('./domain').Language[];
   id: string;
   slug: string;
   name: string;

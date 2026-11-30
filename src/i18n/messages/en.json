@@ -84,7 +84,7 @@
   "Templates": {"title":"Saved Option Groups","use":"Use Saved Group","saveAs":"Save as Template","name":"Template Name","create":"Create Template","edit":"Edit Template","duplicate":"Duplicate Template","delete":"Delete Template","deactivate":"Deactivate","activate":"Activate","search":"Search templates","empty":"No saved groups","added":"Template added","already":"Already added","saved":"Template saved","invalid":"Enter a template name and a valid option group.","failed":"Unable to save or load templates. Please try again.","hint":"Templates are independent starting points. Changes affect future copies only.","deleteConfirm":"Delete this template? Groups already copied into products will remain unchanged."},
   "Takeaway": {"title":"Take Away","qr":"Takeaway QR","name":"Name","phone":"Phone number","continue":"Continue to menu","hint":"Enter your name and phone number to place a takeaway order. Pay at the restaurant.","loading":"Please wait…","invalid":"Enter a name (2–100 characters) and a valid phone number (7–15 digits).","failed":"Unable to continue. Please try again.","ready":"Your order is ready for pickup","pickedUp":"Picked up","markPickedUp":"Mark picked up"},
   "ProductGrid": {"search":"Search products","categories":"Product categories","all":"All categories","uncategorized":"Uncategorized","repair":"These products need a valid category. Edit the product to assign one.","count":"{count} products","options":"Options: {count} groups","empty":"No matching products."},
-  "Admin": {
+  "Admin": {"defaultLanguageHint": "Choose the language customers see first.", "languageNames": {"ar": "Arabic", "he": "Hebrew", "en": "English"},
     "title": "Admin",
     "overview": "Overview",
     "restaurants": "Restaurants",

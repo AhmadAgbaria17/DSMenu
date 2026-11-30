@@ -53,9 +53,9 @@ export async function runTakeawayBrowserChecks(base: string, fixture: StaffFixtu
     for (const [action, status] of [['Start preparing', 'Preparing'], ['Mark ready', 'Your order is ready for pickup']]) { await card.getByRole('button', { name: action, exact: true }).click(); await expect(menu.getByTestId('submitted-order').first()).toContainText(status);
       if (action === 'Mark ready') {
         for (const [locale, messages] of [['ar', ar], ['he', he]] as const) {
-          await customer.addCookies([{ name: 'dsmenu-language', value: locale, url: base }]); await menu.reload(); await menu.getByTestId('my-order-button').click(); await expect(menu.locator('html')).toHaveAttribute('dir', 'rtl'); await expect(menu.getByTestId('submitted-order').first()).toContainText(messages.Takeaway.ready); await menu.screenshot({ path: `test-artifacts/takeaway-ready-${locale}.png` });
+          await customer.addCookies([{ name: 'dsmenu-language-salt', value: locale, url: base }]); await menu.reload(); await menu.getByTestId('my-order-button').click(); await expect(menu.locator('html')).toHaveAttribute('dir', 'rtl'); await expect(menu.getByTestId('submitted-order').first()).toContainText(messages.Takeaway.ready); await menu.screenshot({ path: `test-artifacts/takeaway-ready-${locale}.png` });
         }
-        await customer.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }]); await menu.reload(); await menu.getByTestId('my-order-button').click(); await expect(menu.getByText('Live updates connected', { exact: true })).toBeVisible();
+        await customer.addCookies([{ name: 'dsmenu-language-salt', value: 'en', url: base }]); await menu.reload(); await menu.getByTestId('my-order-button').click(); await expect(menu.getByText('Live updates connected', { exact: true })).toBeVisible();
       }
     }
     await expect(card).toHaveCount(0); await dashboard.getByRole('button', { name: 'Recent history', exact: true }).click(); await expect(card).toContainText('Ready'); assert.equal((await Order.findById(order._id).orFail()).status, 'READY');

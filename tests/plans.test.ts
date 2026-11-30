@@ -25,7 +25,7 @@ test('plans default legacy restaurants to ordering and fail closed for unknown v
   await assert.rejects(new Restaurant({ name: 'Invalid', slug: 'invalid', plan: 'premium' }).validate());
 });
 test('platform creation requires an explicit valid plan and staff settings reject plan injection', () => {
-  const input = { name: 'Cafe Menu', slug: 'cafe-menu', ownerName: 'Owner', ownerEmail: 'owner@cafe.local', password: 'secure-password-123' };
+  const input = { defaultLanguage: 'ar', name: 'Cafe Menu', slug: 'cafe-menu', ownerName: 'Owner', ownerEmail: 'owner@cafe.local', password: 'secure-password-123' };
   for (const plan of ['MENU_ONLY', 'ORDERING']) assert.equal(onboardRestaurantSchema.safeParse({ ...input, plan }).success, true);
   for (const plan of [undefined, null, 'premium', true]) assert.equal(onboardRestaurantSchema.safeParse({ ...input, plan }).success, false);
   assert.equal(restaurantUpdateSchema.safeParse({ plan: 'MENU_ONLY' }).success, true);

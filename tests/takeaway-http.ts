@@ -24,7 +24,7 @@ export async function runTakeawayHttpChecks(base: string, fixture: StaffFixture)
   assert.equal((await request(`${path}/session`, identity)).status, 503, 'fail closed until legacy constraints are replaced');
   await migrateOrderIndexes(); await migrateOrderIndexes(); assert.equal(await Order.countDocuments(), before);
   const indexes = await Order.collection.indexes(); assert.ok(indexes.some(i => i.name === 'table_order_number' && i.unique)); assert.ok(!indexes.some(i => i.name === 'tableSessionId_1_orderNumber_1'));
-  const html = await (await fetch(`${base}/r/salt?mode=takeaway`, { headers: { cookie: 'dsmenu-language=en' } })).text(); assert.doesNotMatch(html, /data-product-id=|id="choose-table"/);
+  const html = await (await fetch(`${base}/r/salt?mode=takeaway`, { headers: { cookie: 'dsmenu-language-salt=en' } })).text(); assert.doesNotMatch(html, /data-product-id=|id="choose-table"/);
   for (const invalid of [{}, { customerName: 'Ahmad' }, { customerPhone: '0501234567' }, { ...identity, customerPhone: 'bad' }]) assert.equal((await request(`${path}/session`, invalid)).status, 400);
   assert.equal((await request(`${path}/session`, identity, '', 'https://evil.example')).status, 403);
   assert.equal((await request(`${path}/orders`)).status, 401);

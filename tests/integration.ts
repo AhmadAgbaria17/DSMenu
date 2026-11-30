@@ -88,13 +88,13 @@ async function main() {
     });
     assert.equal(languageResponse.status, 200);
     const languageCookie = languageResponse.headers.get('set-cookie') ?? '';
-    assert.match(languageCookie, /dsmenu-language=en/);
+    assert.match(languageCookie, /dsmenu-language-salt=en/);
     assert.match(languageCookie, /httponly/i);
     assert.match(languageCookie, /samesite=lax/i);
     assert.match(languageCookie, /secure/i);
     await languageResponse.text();
     async function page(path: string, locale?: string) {
-      const response = await fetch(`${base}${path}`, { headers: locale ? { cookie: `dsmenu-language=${locale}` } : {} });
+      const response = await fetch(`${base}${path}`, { headers: locale ? { cookie: `dsmenu-language=${locale}; dsmenu-language-salt=${locale}` } : {} });
       return { status: response.status, html: await response.text() };
     }
     const arabic = await page('/r/salt?table=7');
@@ -140,6 +140,13 @@ async function main() {
     await runOrderHttpChecks(base);
     const { runStaffHttpChecks } = await import('./staff-http');
     const staffFixture = await runStaffHttpChecks(base);
+    if (process.argv.includes('--language-only')) {
+      const { runPlatformHttpChecks } = await import('./platform-http');
+      const admin = await runPlatformHttpChecks(base, staffFixture);
+      const { runRestaurantLanguageChecks } = await import('./restaurant-language-http'); await runRestaurantLanguageChecks(base, admin);
+      const { runRestaurantLanguageBrowserChecks } = await import('./restaurant-language-browser'); await runRestaurantLanguageBrowserChecks(base, admin);
+      return;
+    }
     if (process.argv.includes('--plans-only')) {
       const { runPlatformHttpChecks } = await import('./platform-http');
       const admin = await runPlatformHttpChecks(base, staffFixture);
@@ -197,6 +204,8 @@ async function main() {
     await runOptionsDemoChecks();
     const { runPlatformHttpChecks } = await import('./platform-http');
     const platformFixture = await runPlatformHttpChecks(base, staffFixture);
+    const { runRestaurantLanguageChecks } = await import('./restaurant-language-http'); await runRestaurantLanguageChecks(base, platformFixture);
+    if (process.argv.includes('--browser')) { const { runRestaurantLanguageBrowserChecks } = await import('./restaurant-language-browser'); await runRestaurantLanguageBrowserChecks(base, platformFixture); }
     if (process.argv.includes('--browser')) { const { runPlatformBrowserChecks } = await import('./platform-browser'); await runPlatformBrowserChecks(base, platformFixture); }
     const { runTakeawayHttpChecks } = await import('./takeaway-http');
     await runTakeawayHttpChecks(base, staffFixture);

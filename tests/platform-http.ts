@@ -26,7 +26,7 @@ export async function runPlatformHttpChecks(base: string, fixture: StaffFixture)
   assert.equal((await client.session())?.user?.restaurantId, undefined);
   const adminHtml = await (await client.request('/admin')).text(); assert.match(adminHtml, /admin-overview/); assert.doesNotMatch(adminHtml, /passwordHash/);
   const write = (actor: AuthClient, input: unknown, path = '/api/admin/restaurants', method = 'POST') => actor.request(path, { method, headers: { origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-  const input = { plan: 'ORDERING', name: 'Salt Test', slug: 'salt-test', ownerName: 'Test Owner', ownerEmail: ' OWNER@SALT-TEST.LOCAL ', password };
+  const input = { defaultLanguage: 'ar', plan: 'ORDERING', name: 'Salt Test', slug: 'salt-test', ownerName: 'Test Owner', ownerEmail: ' OWNER@SALT-TEST.LOCAL ', password };
   const anonymous = new AuthClient(base);
   assert.equal((await anonymous.request('/api/admin/restaurants')).status, 401);
   assert.equal((await write(anonymous, input)).status, 401);

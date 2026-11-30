@@ -920,3 +920,92 @@ restaurant and legacy index. It covers the localized browser error, migration
 without data loss, both successful code flows, refresh authorization, service
 calls, wrong-code rejection and credential isolation. The same HTTP checks run
 in `npm run test:integration`.
+
+
+### Restaurant default language at creation
+
+`/admin/restaurants/new` now has a required Default Language selector (Arabic,
+Hebrew, English), initially Arabic. The SUPER_ADMIN API requires a valid `ar`,
+`he` or `en` value and persists the existing `Restaurant.defaultLanguage` field.
+New restaurants retain the existing all-three-enabled onboarding policy; duplicate,
+missing or unsupported enabled-language sets are rejected. The model also checks
+that the default belongs to enabledLanguages. No migration or additional field.
+
+For `/r/[slug]`, including table and takeaway URLs, the first server render resolves
+an enabled `dsmenu-language-{slug}` cookie, then the restaurant default, then the
+legacy Arabic fallback. Invalid/disabled preferences fall back to that restaurant's
+settings. The HTML lang/dir and next-intl messages use the same resolution before
+rendering; there is no client-side direction correction. Links between dashboard/general pages
+and public menus use document navigation so Next.js cannot retain the previous
+root layout language; table links within one restaurant keep client navigation. The switcher only offers
+enabled languages, and its server action checks those languages again.
+
+The page proxy overwrites the internal restaurant header from the validated route;
+i18n never trusts a caller-supplied tenant header. Database reads remain scoped by
+active restaurant slug and cached only within the current render. Cookies remain
+HttpOnly, SameSite=Lax, secure in production, with the existing one-year lifetime.
+
+The old global `dsmenu-language` cookie remains for staff/admin/general pages.
+It no longer overrides customer defaults: an old global preference cannot be
+attributed to a particular restaurant. Customers with only that old cookie will
+see the restaurant default until they choose a language there. Subsequent choices
+persist independently for each restaurant and do not change staff preferences.
+
+Restaurant Settings displays the default without adding new language-editing
+permissions or enabled-language controls. Saving existing settings materializes a
+legacy missing default safely. Both plans use identical language behavior.
+
+Tests: `npx tsx tests/integration.ts --language-only` covers API validation, all
+three defaults across both plans, first-render RTL/LTR, tables/takeaway, scoped
+cookie actions, disabled languages, header isolation, legacy fallback, and actual
+SUPER_ADMIN creation/browser switching/settings flows. These checks also run in
+the normal integration/browser suites. No dependencies or environment variables
+were added.
+
+Files changed for default-language selection and restaurant-scoped preferences:
+
+- `README.md`
+- `src/actions/locale.ts`
+- `src/components/admin/create-restaurant-form.tsx`
+- `src/components/dashboard/restaurant-settings.tsx`
+- `src/components/menu/restaurant-header.tsx`
+- `src/components/shared/language-switcher.tsx`
+- `src/i18n/config.ts`
+- `src/i18n/messages/ar.json`
+- `src/i18n/messages/en.json`
+- `src/i18n/messages/he.json`
+- `src/i18n/request.ts`
+- `src/i18n/restaurant.ts`
+- `src/lib/services/menu-management.ts`
+- `src/lib/services/restaurant.ts`
+- `src/lib/validators/platform.ts`
+- `src/lib/validators/restaurant-admin.ts`
+- `src/proxy.ts`
+- `src/types/menu-management.ts`
+- `src/types/menu.ts`
+- `tests/browser-flows.ts`
+- `tests/customer-notes-browser.ts`
+- `tests/integration.ts`
+- `tests/menu-http.ts`
+- `tests/plans-browser.ts`
+- `tests/plans-http.ts`
+- `tests/plans.test.ts`
+- `tests/platform-http.ts`
+- `tests/platform.test.ts`
+- `tests/product-discount-browser.ts`
+- `tests/product-image-browser.ts`
+- `tests/production.test.ts`
+- `tests/restaurant-language-browser.ts`
+- `tests/restaurant-language-http.ts`
+- `tests/restaurant-language.test.ts`
+- `tests/table-access-browser.ts`
+- `tests/table-access-setting-browser.ts`
+- `tests/table-index-http.ts`
+- `tests/takeaway-browser.ts`
+- `tests/takeaway-http.ts`
+
+Navigation-boundary fix also changes `src/app/dashboard/page.tsx` and adds
+`src/components/shared/locale-boundary-link.tsx`; the browser regression checks
+English dashboard -> Hebrew menu -> English home.
+
+Resume audit: added the AR/HE/EN default-language helper text. The existing QR browser test now scopes its unchanged URL/uniqueness assertions to the accessible main page, excluding temporary hidden streaming containers (`tests/table-browser.ts`).

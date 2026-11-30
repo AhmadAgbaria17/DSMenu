@@ -1,3 +1,4 @@
+import { restaurantLanguages } from '@/i18n/config';
 import { optionGroupsSchema, sortedGroups } from '@/lib/product-options';
 import 'server-only';
 import { canUseOrdering } from '@/lib/plans';
@@ -18,7 +19,7 @@ export async function getPublicRestaurant(slug: string, tableQuery: string | str
   await connectMongo();
   // Only explicitly public fields leave this service. Every child query uses this tenant.
   const restaurant = await Restaurant.findOne({ slug: parsed.data, isActive: true })
-    .select('plan name slug description logo coverImage currency primaryColor secondaryColor hideUnavailableProducts phone whatsapp address googleMapsUrl instagramUrl').lean();
+    .select('defaultLanguage enabledLanguages plan name slug description logo coverImage currency primaryColor secondaryColor hideUnavailableProducts phone whatsapp address googleMapsUrl instagramUrl').lean();
   if (!restaurant) return null;
   const restaurantId = restaurant._id;
   const [tables, categories] = await Promise.all([
@@ -36,6 +37,7 @@ export async function getPublicRestaurant(slug: string, tableQuery: string | str
   return {
     restaurant: {
       orderingEnabled: canUseOrdering(restaurant.plan),
+      enabledLanguages: restaurantLanguages(restaurant).enabledLanguages,
       id: String(restaurant._id), slug: restaurant.slug, name: restaurant.name,
       description: restaurant.description, currency: restaurant.currency,
       logo: publicImage(restaurant.logo), coverImage: publicImage(restaurant.coverImage),

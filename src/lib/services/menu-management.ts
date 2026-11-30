@@ -1,5 +1,6 @@
 import { optionGroupsSchema } from '@/lib/product-options';
 import 'server-only';
+import { restaurantLanguages } from '@/i18n/config';
 import { revalidatePath } from 'next/cache';
 import { Category, Product, Restaurant } from '@/models';
 import { requireStaffApi, StaffApiError } from '@/lib/staff-http';
@@ -20,7 +21,7 @@ export async function getManagedMenu(): Promise<ManagedMenu> {
   return {
     categories: categories.map(c => ({ id: String(c._id), nameAr: c.nameAr, nameHe: c.nameHe, nameEn: c.nameEn, sortOrder: c.sortOrder, isActive: c.isActive, image: image(c.image) })),
     products: products.map(p => ({ id: String(p._id), categoryId: String(p.categoryId), nameAr: p.nameAr, nameHe: p.nameHe, nameEn: p.nameEn, descriptionAr: p.descriptionAr, descriptionHe: p.descriptionHe, descriptionEn: p.descriptionEn, optionGroups: optionGroupsSchema.parse(p.optionGroups ?? []), price: p.price, discountPrice: p.discountPrice ?? null, sortOrder: p.sortOrder, isAvailable: p.isAvailable, isFeatured: p.isFeatured, allowCustomerNote: p.allowCustomerNote !== false, isArchived: p.isArchived, image: image(p.image) })),
-    restaurant: { tableAccessCodeEnabled: restaurant.tableAccessCodeEnabled !== false, kitchenPrintingEnabled: restaurant.kitchenPrintingEnabled !== false, id: String(restaurant._id), name: restaurant.name, slug: restaurant.slug, description: restaurant.description, phone: restaurant.phone ?? '', whatsapp: restaurant.whatsapp ?? '', address: restaurant.address ?? '', googleMapsUrl: restaurant.googleMapsUrl ?? '', instagramUrl: restaurant.instagramUrl ?? '', primaryColor: restaurant.primaryColor, logo: image(restaurant.logo), coverImage: image(restaurant.coverImage) },
+    restaurant: { defaultLanguage: restaurantLanguages(restaurant).defaultLanguage, tableAccessCodeEnabled: restaurant.tableAccessCodeEnabled !== false, kitchenPrintingEnabled: restaurant.kitchenPrintingEnabled !== false, id: String(restaurant._id), name: restaurant.name, slug: restaurant.slug, description: restaurant.description, phone: restaurant.phone ?? '', whatsapp: restaurant.whatsapp ?? '', address: restaurant.address ?? '', googleMapsUrl: restaurant.googleMapsUrl ?? '', instagramUrl: restaurant.instagramUrl ?? '', primaryColor: restaurant.primaryColor, logo: image(restaurant.logo), coverImage: image(restaurant.coverImage) },
   };
 }
 export async function saveCategory(payload: unknown, id?: string) {
@@ -51,6 +52,7 @@ export async function saveProduct(payload: unknown, id?: string, flagsOnly = fal
 export async function saveRestaurant(payload: unknown) {
   const staff = await requireStaffApi(); const parsed = restaurantInput.safeParse(payload);
   if (!parsed.success) throw new StaffApiError('INVALID_REQUEST', 400);
-  await Restaurant.updateOne({ _id: staff.restaurantId }, { $set: parsed.data }, { runValidators: true });
+  const restaurant = await Restaurant.findById(staff.restaurantId).select('defaultLanguage enabledLanguages').lean().orFail();
+  await Restaurant.updateOne({ _id: staff.restaurantId }, { $set: { ...parsed.data, defaultLanguage: restaurantLanguages(restaurant).defaultLanguage } }, { runValidators: true });
   await invalidateMenu(staff.restaurantId); return { saved: true };
 }

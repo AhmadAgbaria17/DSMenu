@@ -18,7 +18,7 @@ test('platform roles require no tenant while restaurant roles require a tenant; 
   await assert.rejects(new User({ ...base, role: 'STAFF' }).validate());
 });
 test('onboarding normalizes email, preserves password whitespace, rejects privilege injection and invalid password/slug', () => {
-  const input = { plan: 'ORDERING', name: 'Salt Test', slug: 'salt-test', ownerName: 'Owner', ownerEmail: ' Owner@Salt.local ', password };
+  const input = { defaultLanguage: 'ar', plan: 'ORDERING', name: 'Salt Test', slug: 'salt-test', ownerName: 'Owner', ownerEmail: ' Owner@Salt.local ', password };
   const data = onboardRestaurantSchema.parse(input);
   assert.equal(data.ownerEmail, 'owner@salt.local'); assert.equal(data.password, password);
   assert.equal(data.defaultLanguage, 'ar'); assert.deepEqual(data.enabledLanguages, ['ar', 'he', 'en']);

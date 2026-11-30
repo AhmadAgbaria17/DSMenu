@@ -32,7 +32,7 @@ export async function runMenuHttpChecks(base: string, fixture: StaffFixture) {
   const ordered = await postCustomer('/api/r/salt/tables/3/orders', orderInput(), cookie); assert.equal(ordered.status, 200); const orderId = (await ordered.json() as { order: { id: string } }).order.id;
   assert.equal((await request(`products/${productId}`, { isAvailable: false, isFeatured: false }, 'PATCH')).status, 200);
   assert.equal((await postCustomer('/api/r/salt/tables/3/orders', orderInput(), cookie)).status, 422);
-  const html = () => fetch(`${base}/r/salt?table=3`, { headers: { cookie: 'dsmenu-language=en' } }).then(response => response.text());
+  const html = () => fetch(`${base}/r/salt?table=3`, { headers: { cookie: 'dsmenu-language-salt=en' } }).then(response => response.text());
   assert.match(await html(), /HTTP Caesar/);
   assert.equal((await request(`categories/${categoryId}`, { ...category, isActive: false }, 'PATCH')).status, 200);
   assert.doesNotMatch(await html(), /HTTP Caesar/);

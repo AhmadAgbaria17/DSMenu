@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/shared/locale-boundary-link';
 import { getTranslations } from 'next-intl/server';
 import { LanguageSwitcher } from '@/components/shared/language-switcher';
 import type { PublicRestaurant, PublicTable } from '@/types/menu';
@@ -9,8 +9,8 @@ export async function RestaurantHeader({ restaurant, table }: { restaurant: Publ
   const labels = await getTranslations('Management.settingsFields');
   return <>
     <header className="flex flex-wrap items-center justify-between gap-4 py-5">
-      <Link href="/" className="text-xl font-bold tracking-tight" dir="ltr">DSMenu<span className="text-amber-700">.</span></Link>
-      <LanguageSwitcher />
+      <LocaleBoundaryLink href="/" className="text-xl font-bold tracking-tight" dir="ltr">DSMenu<span className="text-amber-700">.</span></LocaleBoundaryLink>
+      <LanguageSwitcher enabledLanguages={restaurant.enabledLanguages} />
     </header>
     <section className="overflow-hidden rounded-[1.75rem] bg-white shadow-sm ring-1 ring-stone-200/70">
       <div className="relative h-44 overflow-hidden bg-[#254b3e] sm:h-60" style={{ backgroundColor: restaurant.primaryColor }}>

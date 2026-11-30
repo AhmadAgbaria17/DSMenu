@@ -25,7 +25,7 @@ export async function runTableAccessBrowserChecks(base: string, fixture: StaffFi
   const third = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const fresh = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const staff = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  for (const context of [first, second, third, fresh, staff]) { await mockRealtime(context); await context.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }]); }
+  for (const context of [first, second, third, fresh, staff]) { await mockRealtime(context); await context.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }, { name: 'dsmenu-language-salt', value: 'en', url: base }]); }
   const a = await first.newPage(); const b = await second.newPage(); const dashboard = await staff.newPage(); const c = await third.newPage(); const next = await fresh.newPage();
   const submit = async (page: Page, code: string) => { await page.getByTestId('table-code-input').fill(code); await page.getByTestId('table-code-submit').click(); };
   try {
@@ -35,7 +35,7 @@ export async function runTableAccessBrowserChecks(base: string, fixture: StaffFi
     await expect(a.getByRole('heading', { name: 'Start Table 7', exact: true })).toBeVisible();
     await expect(a.getByTestId('my-order-button')).toHaveCount(0);
     for (const [locale, messages] of [['ar', ar], ['he', he], ['en', en]] as const) {
-      await first.addCookies([{ name: 'dsmenu-language', value: locale, url: base }]); await a.reload();
+      await first.addCookies([{ name: 'dsmenu-language-salt', value: locale, url: base }]); await a.reload();
       await expect(a.getByText(messages.TableAccess.createHint, { exact: true })).toBeVisible();
       await expect(a.locator('html')).toHaveAttribute('dir', locale === 'en' ? 'ltr' : 'rtl');
       assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

@@ -5,7 +5,7 @@ import { createRestaurantSchema } from '../src/lib/validators/restaurant-admin';
 import { productionConfigurationIssues } from '../src/lib/production-config';
 test('restaurant onboarding validates supported defaults and rejects ownership/credential overrides', () => {
   assert.deepEqual(createRestaurantSchema.parse({ name: ' Real Restaurant ', slug: 'real-restaurant' }), { name: 'Real Restaurant', slug: 'real-restaurant', defaultLanguage: 'ar', enabledLanguages: ['ar', 'he', 'en'], currency: 'ILS' });
-  for (const input of [{ name: '', slug: 'test' }, { name: 'Test', slug: '../bad' }, { name: 'Test', slug: 'test', password: 'default' }, { name: 'Test', slug: 'test', enabledLanguages: ['ar', 'ar', 'en'] }, { name: 'Test', slug: 'test', currency: 'USD' }, { name: 'Test', slug: 'test', defaultLanguage: 'he' }]) assert.equal(createRestaurantSchema.safeParse(input).success, false);
+  for (const input of [{ name: '', slug: 'test' }, { name: 'Test', slug: '../bad' }, { name: 'Test', slug: 'test', password: 'default' }, { name: 'Test', slug: 'test', enabledLanguages: ['ar', 'ar', 'en'] }, { name: 'Test', slug: 'test', currency: 'USD' }, { name: 'Test', slug: 'test', defaultLanguage: 'fr' }]) assert.equal(createRestaurantSchema.safeParse(input).success, false);
 });
 test('production preflight rejects insecure/mismatched origins, missing providers and public secrets without echoing values', () => {
   const original = { ...process.env };

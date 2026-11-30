@@ -109,6 +109,8 @@ export async function runBrowserChecks(base: string, restaurantId: string, produ
     await expect(page.getByTestId('my-order-button')).toBeEnabled();
     await expect(page.getByTestId('my-order-button')).toContainText('0 items');
     await page.goto(`${base}/r/other?table=99`); await enterTableFixture(page);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await page.getByRole('button', { name: 'English', exact: true }).click();
     await expect(page.getByTestId('my-order-button')).toBeEnabled();
     await expect(page.getByTestId('my-order-button')).toContainText('0 items');
     await page.goto(`${base}/r/salt?table=7`); await enterTableFixture(page);

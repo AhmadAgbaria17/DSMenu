@@ -10,7 +10,7 @@ import { defaultSelections } from '../src/lib/product-options';
 export async function runPlanHttpChecks(base: string, adminFixture: { email: string; password: string }) {
   const admin = new AuthClient(base); await admin.login(adminFixture.email, adminFixture.password);
   const write = (actor: AuthClient, path: string, body: unknown, method = 'POST') => actor.request(path, { method, headers: { Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const input = { name: 'Cafe Menu', slug: 'plan-cafe', ownerName: 'Cafe Owner', ownerEmail: 'owner@plan-cafe.local', password: adminFixture.password };
+  const input = { defaultLanguage: 'ar', name: 'Cafe Menu', slug: 'plan-cafe', ownerName: 'Cafe Owner', ownerEmail: 'owner@plan-cafe.local', password: adminFixture.password };
   for (const plan of [undefined, 'INVALID', null]) assert.equal((await write(admin, '/api/admin/restaurants', { ...input, plan })).status, 400);
   const created = await write(admin, '/api/admin/restaurants', { ...input, plan: 'MENU_ONLY' }); assert.equal(created.status, 201);
   const { id } = await created.json() as { id: string };

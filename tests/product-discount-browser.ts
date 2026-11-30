@@ -28,7 +28,7 @@ export async function runDiscountBrowserChecks(base: string, fixture: StaffFixtu
     await dashboard.getByLabel(en.Discount.optional, { exact: true }).fill('39');
     await dashboard.getByRole('button', { name: 'Save', exact: true }).click(); await expect(dashboard.getByText('Saved successfully', { exact: true })).toBeVisible();
     for (const [locale, messages, width] of [['ar', ar, 320], ['ar', ar, 390], ['he', he, 768], ['en', en, 1280]] as const) {
-      await customer.addCookies([{ name: 'dsmenu-language', value: locale, url: base }]); await menu.setViewportSize({ width, height: 900 });
+      await customer.addCookies([{ name: 'dsmenu-language-salt', value: locale, url: base }]); await menu.setViewportSize({ width, height: 900 });
       await menu.goto(base + '/r/salt?table=431'); await enterTableFixture(menu);
       const card = menu.locator(`[data-product-id="${product.id}"]`).first();
       await expect(card.locator('del')).toBeVisible(); await expect(card.getByTestId('current-price')).toBeVisible();

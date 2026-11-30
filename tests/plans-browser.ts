@@ -47,7 +47,7 @@ export async function runPlanBrowserChecks(base: string, admin: { email: string;
     await menu.goto(`${base}/r/${fixture.slug}?table=7`); await enterTableFixture(menu);
     await menu.evaluate(({ id, productId }) => localStorage.setItem(`dsmenu-cart:v1:${id}:7`, JSON.stringify({ version: 1, restaurantId: id, tableNumber: 7, items: [{ productId, quantity: 1, note: '' }] })), fixture);
     for (const [locale, messages, width] of [['ar', ar, 320], ['he', he, 768], ['en', en, 1280]] as const) {
-      await customer.addCookies([{ name: 'dsmenu-language', value: locale, url: base }]); await menu.setViewportSize({ width, height: 900 });
+      await customer.addCookies([{ name: `dsmenu-language-${fixture.slug}`, value: locale, url: base }]); await menu.setViewportSize({ width, height: 900 });
       await menu.goto(`${base}/r/${fixture.slug}?table=7`); await enterTableFixture(menu);
       await expect(menu.getByTestId('my-order-button')).toHaveCount(0);
       const card = menu.locator(`[data-product-id="${fixture.productId}"]`).first();

@@ -34,7 +34,7 @@ export async function runTableIndexChecks(base: string, browserChecks = false) {
     if (browserChecks) {
       browser = await chromium.launch(); page = await browser.newPage();
       for (const [locale, messages] of [['ar', ar], ['he', he], ['en', en]] as const) {
-        await page.context().addCookies([{ name: 'dsmenu-language', value: locale, url: base }]);
+        await page.context().addCookies([{ name: 'dsmenu-language-index-regression', value: locale, url: base }]);
         await page.goto(`${base}/r/index-regression?table=1`);
         await page.getByTestId('table-code-input').fill('527'); await page.getByTestId('table-code-submit').click();
         await expect(page.getByTestId('table-access-gate').getByRole('alert')).toHaveText(messages.TableAccess.needsStaff);

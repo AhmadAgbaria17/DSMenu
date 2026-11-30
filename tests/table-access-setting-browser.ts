@@ -22,7 +22,7 @@ export async function runTableAccessSettingBrowserChecks(base: string, fixture: 
   const staff = await browser.newContext({ viewport: { width: 1024, height: 900 } });
   const first = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const second = await browser.newContext({ viewport: { width: 768, height: 1024 } });
-  for (const context of [staff, first, second]) { await mockRealtime(context); await context.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }]); }
+  for (const context of [staff, first, second]) { await mockRealtime(context); await context.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }, { name: 'dsmenu-language-salt', value: 'en', url: base }]); }
   const dashboard = await staff.newPage(); const settings = await staff.newPage(); const a = await first.newPage(); const b = await second.newPage();
   const enter = async (page: Page, code: string) => { await page.getByTestId('table-code-input').fill(code); await page.getByTestId('table-code-submit').click(); await expect(page.getByTestId('my-order-button')).toBeEnabled(); };
   const toggle = async (enabled: boolean) => {
@@ -40,7 +40,7 @@ export async function runTableAccessSettingBrowserChecks(base: string, fixture: 
     await a.goto(base + '/r/salt?table=7'); await expect(a.getByTestId('table-access-gate')).toHaveAttribute('data-mode', 'CREATE'); await enter(a, '527');
     await b.goto(base + '/r/salt?table=7'); await expect(b.getByTestId('table-access-gate')).toHaveAttribute('data-mode', 'JOIN'); await enter(b, '527');
     await dashboard.goto(base + '/dashboard/tables'); await expect(dashboard.getByRole('main').getByTestId('table-7').getByTestId('table-access-code')).toHaveText('527');
-    await toggle(false); await second.clearCookies(); await second.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }]);
+    await toggle(false); await second.clearCookies(); await second.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }, { name: 'dsmenu-language-salt', value: 'en', url: base }]);
     await b.reload(); await expect(b.getByTestId('table-access-gate')).toHaveAttribute('data-mode', 'JOIN'); await enter(b, '527');
     await close(7); await a.reload(); await expect(a.getByTestId('my-order-button')).toBeEnabled(); await expect(a.getByTestId('table-access-gate')).toHaveCount(0);
     for (const page of [a, b]) { await page.goto(base + '/r/salt?table=8'); await expect(page.getByTestId('my-order-button')).toBeEnabled(); await expect(page.getByTestId('table-access-gate')).toHaveCount(0); }

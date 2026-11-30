@@ -33,7 +33,7 @@ export async function runCustomerNotesBrowserChecks(base: string, fixture: Staff
     await toggle(products.burgerId, true);
     await toggle(products.colaId, true); await toggle(products.colaId, false);
     for (const [locale, messages] of [['ar', ar], ['he', he], ['en', en]] as const) {
-      await customer.addCookies([{ name: 'dsmenu-language', value: locale, url: base }]);
+      await customer.addCookies([{ name: 'dsmenu-language-salt', value: locale, url: base }]);
       await menu.goto(base + '/r/salt?table=209'); await enterTableFixture(menu);
       await menu.locator(`[data-product-id="${products.burgerId}"]`).first().getByRole('button').first().click();
       await expect(menu.getByRole('textbox', { name: messages.Shopping.note, exact: true })).toHaveAttribute('placeholder', messages.Shopping.notePlaceholder);
@@ -45,7 +45,7 @@ export async function runCustomerNotesBrowserChecks(base: string, fixture: Staff
       await expect(menu.getByRole('dialog').getByRole('button', { name: messages.Shopping.addToOrder, exact: false })).toBeEnabled();
       await menu.keyboard.press('Escape');
     }
-    await customer.addCookies([{ name: 'dsmenu-language', value: 'ar', url: base }]); await menu.reload(); await enterTableFixture(menu);
+    await customer.addCookies([{ name: 'dsmenu-language-salt', value: 'ar', url: base }]); await menu.reload(); await enterTableFixture(menu);
     await menu.locator(`[data-product-id="${products.burgerId}"]`).first().getByRole('button').first().click();
     await menu.getByRole('textbox', { name: ar.Shopping.note, exact: true }).fill(note);
     await menu.getByRole('dialog').getByRole('button', { name: ar.Shopping.addToOrder, exact: false }).click();
@@ -65,7 +65,7 @@ export async function runCustomerNotesBrowserChecks(base: string, fixture: Staff
     await group.getByRole('link', { name: 'Print Kitchen Ticket', exact: true }).click();
     const ticket = await popup; await expect(ticket.getByTestId('kitchen-ticket')).toContainText(note); await ticket.close();
     // Stored drafts keep their instructions visible, block sending, and allow explicit removal.
-    await customer.addCookies([{ name: 'dsmenu-language', value: 'en', url: base }]); await menu.reload(); await enterTableFixture(menu);
+    await customer.addCookies([{ name: 'dsmenu-language-salt', value: 'en', url: base }]); await menu.reload(); await enterTableFixture(menu);
     await menu.evaluate(({ restaurantId, productId, selections }) => {
       localStorage.setItem(`dsmenu-cart:v1:${restaurantId}:209`, JSON.stringify({ version: 1, restaurantId, tableNumber: 209, items: [{ productId, quantity: 1, note: 'Old instruction', selections }] }));
     }, { restaurantId: fixture.restaurantId, productId: products.burgerId, selections: originalOptions.map(g => ({ groupId: g.id, optionIds: g.options.filter(o => o.isDefault).map(o => o.id) })) });
